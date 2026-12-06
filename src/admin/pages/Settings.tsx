@@ -4,7 +4,7 @@ import { date, money, pct } from '../../lib/format.ts';
 import { useAdmin } from '../data.tsx';
 
 export default function SettingsPage() {
-  const { wb } = useAdmin();
+  const { wb, canUpload } = useAdmin();
   const s = wb.settings;
   const l = wb.lists;
   const lists: [string, string[]][] = [
@@ -14,7 +14,12 @@ export default function SettingsPage() {
   ];
   return (
     <>
-      <PageHeader title="Settings" subtitle="Read from the Settings and Lists sheets. Change them in Excel; the website picks up the new values automatically." />
+      <PageHeader
+        title="Settings"
+        subtitle={canUpload
+          ? 'Read from the Settings and Lists sheets. Change them in Excel, save, then use Upload workbook; the website shows the new values straight away.'
+          : 'Read from the Settings and Lists sheets. Change them in Excel; the website picks up the new values automatically.'}
+      />
       <div className="grid-2col">
         <Card title="Business">
           <Facts cols={1} items={[

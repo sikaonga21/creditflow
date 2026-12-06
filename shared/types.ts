@@ -374,6 +374,8 @@ export interface PublicInfo {
   genders: string[];
   paymentMethods: string[];
   ownershipDocs: string[];
+  /** True on Vercel: the browser uploads documents straight to file storage before sending the form. */
+  directUploads: boolean;
 }
 
 export interface LoanRequestInput {
@@ -412,7 +414,7 @@ export interface NextOfKin {
   mobile: string;
 }
 
-/** A document uploaded with an online application. Stored under data/uploads/<request id>/. */
+/** A document uploaded with an online application (data/uploads/<request id>/, or requests/<request id>/ on Vercel). */
 export interface StoredFile {
   id: string;
   kind: DocumentKind;

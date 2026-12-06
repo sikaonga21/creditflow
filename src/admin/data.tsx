@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { LoanRequest, WorkbookData } from '../../shared/types.ts';
 import { api, ApiError } from '../lib/api.ts';
+import { uploadWorkbook as sendWorkbook } from '../lib/directUpload.ts';
 
 interface AdminData {
   wb: WorkbookData;
@@ -10,6 +11,11 @@ interface AdminData {
   reload: () => Promise<void>;
   refreshRequests: () => Promise<void>;
   saveRequest: (id: string, patch: Partial<Pick<LoanRequest, 'status' | 'staffNote'>>) => Promise<void>;
+  /** On Vercel staff upload the workbook after saving it; on a server the site reads the file itself. */
+  canUpload: boolean;
+  /** Progress text while a workbook upload is running, otherwise null. */
+  uploading: string | null;
+  uploadWorkbook: (file: File) => Promise<void>;
 }
 
 const Ctx = createContext<AdminData | null>(null);
@@ -22,17 +28,20 @@ export function useAdmin(): AdminData {
 
 const POLL_MS = 60_000;
 
-export function AdminDataProvider({ children, onSignedOut, fallback, errorView }: {
+export function AdminDataProvider({ children, canUpload, onSignedOut, fallback, errorView }: {
   children: ReactNode;
+  canUpload: boolean;
   onSignedOut: () => void;
   fallback: ReactNode;
-  errorView: (message: string, retry: () => void) => ReactNode;
+  /** `upload` is set when the workbook can be uploaded here (e.g. none has been uploaded yet). */
+  errorView: (message: string, retry: () => void, upload: { run: (file: File) => Promise<void>; busy: string | null } | null) => ReactNode;
 }) {
   const [wb, setWb] = useState<WorkbookData | null>(null);
   const [requests, setRequests] = useState<LoanRequest[]>([]);
   const [error, setError] = useState('');
   const [reloading, setReloading] = useState(false);
   const [notice, setNotice] = useState('');
+  const [uploading, setUploading] = useState<string | null>(null);
   const modified = useRef<string | null>(null);
 
   const handle = useCallback((e: unknown) => {
@@ -92,15 +101,31 @@ export function AdminDataProvider({ children, onSignedOut, fallback, errorView }
     } catch (e) { handle(e); } finally { setReloading(false); }
   }, [handle, refreshRequests]);
 
+  const uploadWorkbook = useCallback(async (file: File) => {
+    // Any error message stays up until the new workbook is accepted (accept clears it).
+    setUploading('Uploading… 0%');
+    try {
+      const pathname = await sendWorkbook(file, (done) => setUploading(`Uploading… ${Math.round(done * 100)}%`));
+      setUploading('Checking the workbook…');
+      accept(await api<WorkbookData>('/api/admin/workbook/import', {
+        method: 'POST', body: { pathname, fileName: file.name, lastModified: file.lastModified },
+      }));
+      flash(`Now showing ${file.name}.`);
+    } catch (e) { handle(e); } finally { setUploading(null); }
+  }, [handle]);
+
   const saveRequest = useCallback(async (id: string, patch: Partial<Pick<LoanRequest, 'status' | 'staffNote'>>) => {
     const updated = await api<LoanRequest>(`/api/admin/loan-requests/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch });
     setRequests((all) => all.map((r) => (r.id === id ? updated : r)));
   }, []);
 
-  if (!wb) return <>{error ? errorView(error, () => void load()) : fallback}</>;
+  if (!wb) {
+    if (!error) return <>{fallback}</>;
+    return <>{errorView(error, () => void load(), canUpload ? { run: uploadWorkbook, busy: uploading } : null)}</>;
+  }
 
   return (
-    <Ctx.Provider value={{ wb, requests, reloading, notice, reload, refreshRequests, saveRequest }}>
+    <Ctx.Provider value={{ wb, requests, reloading, notice, reload, refreshRequests, saveRequest, canUpload, uploading, uploadWorkbook }}>
       {error && <div className="admin-error-bar" role="alert">{error}</div>}
       {children}
     </Ctx.Provider>

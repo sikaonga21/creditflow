@@ -20,34 +20,38 @@ import RepaymentsPage from './pages/Repayments.tsx';
 import ReportsPage from './pages/Reports.tsx';
 import RequestsPage from './pages/Requests.tsx';
 import SettingsPage from './pages/Settings.tsx';
+import WorkbookUploadButton from './WorkbookUpload.tsx';
 
-type Auth = { status: 'checking' } | { status: 'out' } | { status: 'in'; username: string };
+type Me = { username: string; workbookUpload: boolean };
+type Auth = { status: 'checking' } | { status: 'out' } | ({ status: 'in' } & Me);
 
 export default function AdminApp() {
   const [auth, setAuth] = useState<Auth>({ status: 'checking' });
 
   useEffect(() => {
     document.title = 'Admin | CreditFlow';
-    api<{ username: string }>('/api/auth/me')
-      .then((u) => setAuth({ status: 'in', username: u.username }))
+    api<Me>('/api/auth/me')
+      .then((u) => setAuth({ status: 'in', ...u }))
       .catch(() => setAuth({ status: 'out' }));
   }, []);
 
   const signedOut = useCallback(() => setAuth({ status: 'out' }), []);
 
   if (auth.status === 'checking') return <FullPageSpinner />;
-  if (auth.status === 'out') return <LoginPage onSignedIn={(username) => setAuth({ status: 'in', username })} />;
+  if (auth.status === 'out') return <LoginPage onSignedIn={(u) => setAuth({ status: 'in', ...u })} />;
 
   return (
     <AdminDataProvider
+      canUpload={auth.workbookUpload}
       onSignedOut={signedOut}
       fallback={<FullPageSpinner label="Reading the Excel workbook…" />}
-      errorView={(message, retry) => (
+      errorView={(message, retry, upload) => (
         <div className="admin-center">
           <div className="login-card">
             <img src="/brand/logo.png" alt="CreditFlow" className="login-logo" />
             <p className="notice bad" role="alert">{message}</p>
-            <button type="button" className="btn btn-primary" onClick={retry}><RefreshCw size={16} /> Try again</button>
+            {upload && <WorkbookUploadButton upload={upload.run} busy={upload.busy} className="btn btn-primary" />}
+            <button type="button" className={upload ? 'btn btn-ghost' : 'btn btn-primary'} onClick={retry}><RefreshCw size={16} /> Try again</button>
           </div>
         </div>
       )}
@@ -68,7 +72,7 @@ function FullPageSpinner({ label }: { label?: string }) {
   );
 }
 
-function LoginPage({ onSignedIn }: { onSignedIn: (username: string) => void }) {
+function LoginPage({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -79,8 +83,7 @@ function LoginPage({ onSignedIn }: { onSignedIn: (username: string) => void }) {
     setBusy(true);
     setError('');
     try {
-      const u = await api<{ username: string }>('/api/auth/login', { method: 'POST', body: { username, password } });
-      onSignedIn(u.username);
+      onSignedIn(await api<Me>('/api/auth/login', { method: 'POST', body: { username, password } }));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign-in failed.');
     } finally {
@@ -111,7 +114,7 @@ function LoginPage({ onSignedIn }: { onSignedIn: (username: string) => void }) {
 }
 
 function Shell({ username, onSignedOut }: { username: string; onSignedOut: () => void }) {
-  const { wb, requests, reload, reloading, notice } = useAdmin();
+  const { wb, requests, reload, reloading, notice, canUpload, uploading, uploadWorkbook } = useAdmin();
   const [navOpen, setNavOpen] = useState(false);
   const location = useLocation();
   useEffect(() => setNavOpen(false), [location.pathname]);
@@ -187,7 +190,8 @@ function Shell({ username, onSignedOut }: { username: string; onSignedOut: () =>
               <span className="muted"> · saved {dateTime(wb.source.modifiedAt)} · report date {date(wb.settings.reportDate)}</span>
             </span>
           </div>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => void reload()} disabled={reloading}>
+          {canUpload && <WorkbookUploadButton upload={uploadWorkbook} busy={uploading} />}
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => void reload()} disabled={reloading || uploading !== null}>
             <RefreshCw size={15} className={reloading ? 'spin' : ''} aria-hidden /> {reloading ? 'Reloading…' : 'Reload'}
           </button>
         </header>

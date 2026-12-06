@@ -5,6 +5,7 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import officeCrypto from 'officecrypto-tool';
 import * as XLSX from 'xlsx';
+import * as blob from './blob.ts';
 import type {
   Application, ArrearsLists, Assessment, Breakdown, CashTransaction, CheckResult, CollateralItem,
   CollateralRule, Customer, ForecastPeriod, Kpi, Lists, Loan, MonthlyPoint, MonthlyStatement,
@@ -600,6 +601,39 @@ function parse(wb: XLSX.WorkBook, source: WorkbookData['source']): WorkbookData 
   };
 }
 
+/** Decrypts (when password-protected) and reads a workbook file. */
+async function parseFile(file: Buffer, source: WorkbookData['source']): Promise<WorkbookData> {
+  let buf = file;
+  let encrypted: boolean;
+  try {
+    encrypted = officeCrypto.isEncrypted(buf);
+  } catch {
+    throw new WorkbookError('This file could not be read as the CreditFlow workbook.');
+  }
+  if (encrypted) {
+    const password = process.env.CF_XLSX_PASSWORD;
+    if (!password) throw new WorkbookError('The workbook is password-protected. Set CF_XLSX_PASSWORD (in .env, or in the Vercel project settings).');
+    try {
+      buf = await officeCrypto.decrypt(buf, { password });
+    } catch {
+      throw new WorkbookError('The workbook password (CF_XLSX_PASSWORD) is not correct.');
+    }
+  }
+  try {
+    const wb = XLSX.read(buf, { type: 'buffer', cellDates: false, cellFormula: false, cellHTML: false, cellStyles: false });
+    return parse(wb, source);
+  } catch (e) {
+    if (e instanceof WorkbookError) throw e;
+    throw new WorkbookError('This file could not be read as the CreditFlow workbook.');
+  }
+}
+
+const logLoaded = (data: WorkbookData, started: number) =>
+  console.log(`[workbook] loaded ${data.source.fileName} in ${Date.now() - started} ms: ` +
+    `${data.customers.length} customers, ${data.applications.length} applications, ${data.loans.length} loans`);
+
+// ---------- on a server or PC: read the file Excel saves ----------
+
 export function workbookPath(): string {
   const p = process.env.CF_XLSX_PATH || 'CreditFlow Financial Services - System (1).xlsx';
   return path.resolve(process.cwd(), p);
@@ -612,24 +646,14 @@ async function load(file: string, mtime: Date): Promise<WorkbookData> {
   } catch (e) {
     throw new WorkbookError(`Could not open the workbook (${(e as NodeJS.ErrnoException).code ?? 'read error'}). Check CF_XLSX_PATH in .env.`);
   }
-  if (officeCrypto.isEncrypted(buf)) {
-    const password = process.env.CF_XLSX_PASSWORD;
-    if (!password) throw new WorkbookError('The workbook is password-protected. Set CF_XLSX_PASSWORD in .env.');
-    try {
-      buf = await officeCrypto.decrypt(buf, { password });
-    } catch {
-      throw new WorkbookError('The workbook password in .env (CF_XLSX_PASSWORD) is not correct.');
-    }
-  }
-  const wb = XLSX.read(buf, { type: 'buffer', cellDates: false, cellFormula: false, cellHTML: false, cellStyles: false });
-  return parse(wb, { fileName: path.basename(file), modifiedAt: mtime.toISOString(), loadedAt: new Date().toISOString() });
+  return parseFile(buf, { fileName: path.basename(file), modifiedAt: mtime.toISOString(), loadedAt: new Date().toISOString() });
 }
 
 let cached: { mtimeMs: number; data: WorkbookData } | null = null;
 let pending: { mtimeMs: number; promise: Promise<WorkbookData> } | null = null;
 
 /** Returns the parsed workbook, re-reading it whenever the file on disk has changed. */
-export async function getWorkbook(force = false): Promise<WorkbookData> {
+async function diskWorkbook(force: boolean): Promise<WorkbookData> {
   const file = workbookPath();
   let info;
   try {
@@ -642,10 +666,103 @@ export async function getWorkbook(force = false): Promise<WorkbookData> {
   const started = Date.now();
   const promise = load(file, info.mtime).then((data) => {
     cached = { mtimeMs: info.mtimeMs, data };
-    console.log(`[workbook] loaded ${data.source.fileName} in ${Date.now() - started} ms: ` +
-      `${data.customers.length} customers, ${data.applications.length} applications, ${data.loans.length} loans`);
+    logLoaded(data, started);
     return data;
   }).finally(() => { pending = null; });
   pending = { mtimeMs: info.mtimeMs, promise };
   return promise;
 }
+
+// ---------- on Vercel: staff upload the workbook in the admin panel ----------
+// The last upload is kept as workbook/current.xlsx, and what the site reads from it as
+// workbook/current.json, so pages don't wait for the slow decrypt on every cold start.
+
+const CURRENT_XLSX = 'workbook/current.xlsx';
+const CURRENT_JSON = 'workbook/current.json';
+const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+/** Uploads land here first (see /api/admin/workbook/upload) and are deleted after a day. */
+export const WORKBOOK_UPLOAD = /^workbook\/incoming\/[\w-]+\.xlsx$/;
+/** After each deploy the stored file is read again, in case the reading code changed. */
+const BUILD = process.env.VERCEL_GIT_COMMIT_SHA || process.env.VERCEL_DEPLOYMENT_ID || 'local';
+/** How long an instance trusts its copy before asking the store whether there is a newer one. */
+const RECHECK_MS = 15_000;
+const NO_WORKBOOK = 'No workbook has been uploaded yet. Sign in to the admin panel and upload it.';
+
+interface Stored { build: string; data: WorkbookData }
+
+let blobCache: { etag: string; data: WorkbookData; checkedAt: number } | null = null;
+let blobPending: Promise<WorkbookData> | null = null;
+
+async function save(data: WorkbookData): Promise<WorkbookData> {
+  const etag = await blob.writeJson(CURRENT_JSON, { build: BUILD, data } satisfies Stored);
+  blobCache = { etag, data, checkedAt: Date.now() };
+  return data;
+}
+
+/** Reads workbook/current.xlsx again (after a deploy, or when staff press Reload). */
+async function reparse(source: Pick<WorkbookData['source'], 'fileName' | 'modifiedAt'>): Promise<WorkbookData> {
+  const started = Date.now();
+  const file = await blob.readBytes(CURRENT_XLSX);
+  if (!file) throw new WorkbookError(NO_WORKBOOK);
+  const data = await parseFile(file, { ...source, loadedAt: new Date().toISOString() });
+  logLoaded(data, started);
+  return save(data);
+}
+
+async function blobWorkbook(force: boolean): Promise<WorkbookData> {
+  if (!force && blobCache && Date.now() - blobCache.checkedAt < RECHECK_MS) return blobCache.data;
+  if (blobPending) return blobPending;
+  blobPending = (async () => {
+    if (force) {
+      const stored = blobCache?.data.source ?? (await blob.readJson<Stored>(CURRENT_JSON))?.data.source;
+      if (!stored) throw new WorkbookError(NO_WORKBOOK);
+      return reparse(stored);
+    }
+    const r = await blob.readJsonIfChanged<Stored>(CURRENT_JSON, blobCache?.etag);
+    if (r === null) throw new WorkbookError(NO_WORKBOOK);
+    if (!r.changed && blobCache) {
+      blobCache.checkedAt = Date.now();
+      return blobCache.data;
+    }
+    if (!r.changed) throw new WorkbookError(NO_WORKBOOK);
+    if (r.value.build !== BUILD) return reparse(r.value.data.source);
+    blobCache = { etag: r.etag, data: r.value.data, checkedAt: Date.now() };
+    return r.value.data;
+  })().finally(() => { blobPending = null; });
+  return blobPending;
+}
+
+/**
+ * Makes an uploaded file the current workbook. It is checked first (password, sheets),
+ * so a wrong file never replaces the good one.
+ */
+export async function importWorkbook(pathname: string, fileName: string, modifiedAt: string): Promise<WorkbookData> {
+  if (!WORKBOOK_UPLOAD.test(pathname)) throw new WorkbookError('Invalid upload.');
+  const started = Date.now();
+  const file = await blob.readBytes(pathname);
+  if (!file) throw new WorkbookError('The uploaded file was not found. Please upload it again.');
+  let data: WorkbookData;
+  try {
+    data = await parseFile(file, { fileName, modifiedAt, loadedAt: new Date().toISOString() });
+  } catch (e) {
+    await blob.remove([pathname]).catch(() => undefined);
+    throw e;
+  }
+  await blob.move(pathname, CURRENT_XLSX, XLSX_TYPE);
+  logLoaded(data, started);
+  return save(data);
+}
+
+// ---------- either ----------
+
+export const workbookUploads = (): boolean => blob.blobEnabled();
+
+/** The parsed workbook. `force` reads the file again even if it has not changed. */
+export function getWorkbook(force = false): Promise<WorkbookData> {
+  if (blob.blobEnabled()) return blobWorkbook(force);
+  if (blob.blobMissing()) return Promise.reject(new WorkbookError(blob.BLOB_MISSING_MESSAGE));
+  return diskWorkbook(force);
+}
+
+/** Where the workbook comes from, for the startup message. */
+export const workbookSource = (): string => (blob.blobEnabled() ? 'uploaded in the admin panel (Vercel Blob)' : workbookPath());

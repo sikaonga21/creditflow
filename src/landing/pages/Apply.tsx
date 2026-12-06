@@ -10,6 +10,7 @@ import {
 import type { LoanRequestInput, NextOfKin, PublicInfo } from '../../../shared/types.ts';
 import { quote } from '../../../shared/pricing.ts';
 import { api, ApiError, upload } from '../../lib/api.ts';
+import { uploadDocuments } from '../../lib/directUpload.ts';
 import { money, pct } from '../../lib/format.ts';
 import { shrinkImage } from '../../lib/images.ts';
 import PageHero from '../PageHero.tsx';
@@ -189,12 +190,20 @@ export default function ApplyPage() {
         return;
       }
 
-      const data = new FormData();
-      data.append('data', JSON.stringify(body));
-      for (const d of DOCUMENTS) for (const p of picks[d.kind]) data.append(d.kind, p.file, p.file.name);
       setProgress(0);
       setPhase('uploading');
-      const res = await upload<{ reference: string }>('/api/public/loan-requests', data, setProgress);
+      let res: { reference: string };
+      if (info?.directUploads) {
+        // On Vercel: documents go straight to file storage, then the form names them.
+        const chosen = DOCUMENTS.flatMap((d) => picks[d.kind].map((p) => ({ kind: d.kind, file: p.file })));
+        const files = await uploadDocuments(chosen, setProgress);
+        res = await api<{ reference: string }>('/api/public/loan-requests', { method: 'POST', body: { data: body, files } });
+      } else {
+        const data = new FormData();
+        data.append('data', JSON.stringify(body));
+        for (const d of DOCUMENTS) for (const p of picks[d.kind]) data.append(d.kind, p.file, p.file.name);
+        res = await upload<{ reference: string }>('/api/public/loan-requests', data, setProgress);
+      }
       setDone({
         reference: res.reference, name: form.fullName.trim().split(/\s+/)[0] ?? '', mobile: form.mobile,
         meeting: meetingLabel(form.meetingDate, form.meetingTime),
