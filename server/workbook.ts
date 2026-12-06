@@ -686,7 +686,10 @@ export const WORKBOOK_UPLOAD = /^workbook\/incoming\/[\w-]+\.xlsx$/;
 const BUILD = process.env.VERCEL_GIT_COMMIT_SHA || process.env.VERCEL_DEPLOYMENT_ID || 'local';
 /** How long an instance trusts its copy before asking the store whether there is a newer one. */
 const RECHECK_MS = 15_000;
-const NO_WORKBOOK = 'No workbook has been uploaded yet. Sign in to the admin panel and upload it.';
+/** Only staff see this (visitors get a general message), so it says exactly which file to pick. */
+const NO_WORKBOOK = 'The site does not have the loan workbook yet. Click "Upload workbook" and choose the office\'s '
+  + `CreditFlow Excel file ("${path.win32.basename(process.env.CF_XLSX_PATH || 'CreditFlow Financial Services - System (1).xlsx')}"). `
+  + 'This is needed only once: the file stays saved, and after that staff just sign in.';
 
 interface Stored { build: string; data: WorkbookData }
 
