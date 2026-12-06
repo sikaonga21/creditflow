@@ -14,7 +14,7 @@ import type { PublicInfo, WorkbookData } from '../shared/types.ts';
 import {
   adminConfigured, checkCredentials, clearSession, rateLimit, requireAdmin, sessionUser, setSession,
 } from './auth.ts';
-import { blobEnabled, sendBlob } from './blob.ts';
+import { BlobError, blobEnabled, sendBlob, storageErrorMessage } from './blob.ts';
 import { TooLargeError } from './errors.ts';
 import { addRequest, getRequest, listRequests, updateRequest, validateRequest, ValidationError } from './requests.ts';
 import { blobPath, filePath, readMultipart, UPLOAD_PATH, validateFiles, validateUploaded } from './uploads.ts';
@@ -238,6 +238,13 @@ app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
     // Visitors get a plain message; the details (file paths, settings) are for staff only.
     const visitor = !req.originalUrl.startsWith('/api/admin');
     res.status(503).json({ error: visitor ? 'Loan details are not available right now. Please call us.' : err.message });
+  } else if (err instanceof BlobError) {
+    console.error(`[storage] ${err.message}`);
+    const visitor = !req.originalUrl.startsWith('/api/admin');
+    res.status(503).json({
+      error: visitor ? 'Loan details are not available right now. Please call us.'
+        : storageErrorMessage(err, Boolean(req.headers['x-vercel-oidc-token'])),
+    });
   } else if (err instanceof SyntaxError) {
     res.status(400).json({ error: 'Invalid request.' });
   } else {

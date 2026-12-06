@@ -5,7 +5,7 @@
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { Response as ExpressResponse } from 'express';
-import { BlobNotFoundError, copy, del, get, head, list, put } from '@vercel/blob';
+import { BlobError, BlobNotFoundError, copy, del, get, head, list, put } from '@vercel/blob';
 
 export const blobEnabled = (): boolean => Boolean(process.env.BLOB_STORE_ID || process.env.BLOB_READ_WRITE_TOKEN);
 
@@ -14,6 +14,19 @@ export const blobMissing = (): boolean => Boolean(process.env.VERCEL) && !blobEn
 
 export const blobMissingMessage = (): string =>
   'Storage is not set up: connect a private Blob store to this Vercel project (Storage tab), then redeploy.';
+
+export { BlobError };
+
+/** What staff see when the Blob store refuses a request, with the likely fix. */
+export function storageErrorMessage(err: BlobError, hadOidcToken: boolean): string {
+  const detail = err.message.replace(/^Vercel Blob: /, '');
+  if (/no blob credentials|oidc/i.test(detail) && !hadOidcToken && !process.env.BLOB_READ_WRITE_TOKEN) {
+    return 'File storage could not sign in: Vercel did not send this project its OIDC token. In the Vercel project open '
+      + 'Settings, then Security, turn on "Secure Backend Access with OIDC Federation", save, then redeploy. '
+      + `(${detail})`;
+  }
+  return `File storage refused the request: ${detail}`;
+}
 
 const access = 'private' as const;
 
