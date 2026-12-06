@@ -14,7 +14,7 @@ import type { PublicInfo, WorkbookData } from '../shared/types.ts';
 import {
   adminConfigured, checkCredentials, clearSession, rateLimit, requireAdmin, sessionUser, setSession,
 } from './auth.ts';
-import { BlobError, blobEnabled, sendBlob, storageErrorMessage } from './blob.ts';
+import { auth, BlobError, blobEnabled, sendBlob, storageErrorMessage } from './blob.ts';
 import { TooLargeError } from './errors.ts';
 import { addRequest, getRequest, listRequests, updateRequest, validateRequest, ValidationError } from './requests.ts';
 import { blobPath, filePath, readMultipart, UPLOAD_PATH, validateFiles, validateUploaded } from './uploads.ts';
@@ -79,7 +79,7 @@ async function uploadUrl(
     getSignedToken: async (pathname) => {
       const limits = rules(pathname);
       const validUntil = Date.now() + 15 * 60_000;
-      const token = await issueSignedToken({ pathname, operations: ['put'], validUntil, ...limits });
+      const token = await issueSignedToken({ pathname, operations: ['put'], validUntil, ...limits, ...auth() });
       return { token, urlOptions: { ...limits, validUntil, allowOverwrite: false, addRandomSuffix: false, ttlDays: 1 } };
     },
   });
