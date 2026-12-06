@@ -760,7 +760,7 @@ export const workbookUploads = (): boolean => blob.blobEnabled();
 /** The parsed workbook. `force` reads the file again even if it has not changed. */
 export function getWorkbook(force = false): Promise<WorkbookData> {
   if (blob.blobEnabled()) return blobWorkbook(force);
-  if (blob.blobMissing()) return Promise.reject(new WorkbookError(blob.BLOB_MISSING_MESSAGE));
+  if (blob.blobMissing()) return Promise.reject(new WorkbookError(blob.blobMissingMessage()));
   return diskWorkbook(force);
 }
 

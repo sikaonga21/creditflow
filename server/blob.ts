@@ -8,11 +8,18 @@ import { BlobNotFoundError, copy, del, get, head, list, put } from '@vercel/blob
 
 export const blobEnabled = (): boolean => Boolean(process.env.BLOB_READ_WRITE_TOKEN);
 
-/** Running on Vercel but no Blob store connected: nothing can be read or saved. */
+/** Running on Vercel without the store's read-write token: nothing can be read or saved. */
 export const blobMissing = (): boolean => Boolean(process.env.VERCEL) && !blobEnabled();
 
-export const BLOB_MISSING_MESSAGE =
-  'Storage is not set up: connect a private Blob store to this Vercel project (Storage tab), then redeploy.';
+/**
+ * What to do about it. The dashboard connects a store with short-lived (OIDC) credentials
+ * only, unless "Add a read-write token env var" is ticked; browser uploads need that token.
+ */
+export const blobMissingMessage = (): string => (process.env.BLOB_STORE_ID
+  ? 'The Blob store is connected without a read-write token. In Vercel open Storage, then your Blob store, then Projects: '
+    + 'on this project choose Update Project Connection, tick "Add a read-write token env var", save, then redeploy.'
+  : 'Storage is not set up: connect a private Blob store to this Vercel project (Storage tab), '
+    + 'ticking "Add a read-write token env var", then redeploy.');
 
 const access = 'private' as const;
 
