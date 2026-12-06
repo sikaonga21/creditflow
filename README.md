@@ -24,6 +24,10 @@ npm run build
 npm start            # http://127.0.0.1:3010
 ```
 
+### Vercel
+
+`vercel.json` lets Vercel build and serve the website pages from `dist/`. Vercel does **not** run the API: it has no copy of the workbook and cannot keep uploaded documents. So on Vercel the rates, the online application and the admin panel will not work. Run the full site with `npm start` on a machine that holds the workbook.
+
 ## Settings (`.env`)
 
 | Variable | Purpose |
