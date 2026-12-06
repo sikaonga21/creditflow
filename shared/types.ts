@@ -425,9 +425,18 @@ export interface StoredFile {
   size: number;
 }
 
-export type LoanRequestStatus = 'New' | 'Contacted' | 'Registered in Excel' | 'Not proceeding';
+export type LoanRequestStatus = 'New' | 'Contacted' | 'Approved' | 'Rejected' | 'Registered in Excel' | 'Not proceeding';
 
-export const LOAN_REQUEST_STATUSES: LoanRequestStatus[] = ['New', 'Contacted', 'Registered in Excel', 'Not proceeding'];
+export const LOAN_REQUEST_STATUSES: LoanRequestStatus[] = ['New', 'Contacted', 'Approved', 'Rejected', 'Registered in Excel', 'Not proceeding'];
+
+/** Statuses staff may choose by hand. Approved and Rejected are set only by a decision, which is final. */
+export function statusChoices(decision: LoanDecision | null): LoanRequestStatus[] {
+  if (!decision) return ['New', 'Contacted', 'Registered in Excel', 'Not proceeding'];
+  return decision.outcome === 'Approved' ? ['Approved', 'Registered in Excel'] : ['Rejected'];
+}
+
+/** Website: the public Apply form. Office: entered by staff for a client at the office or on the phone. */
+export type RequestSource = 'Website' | 'Office';
 
 export interface LoanRequest extends LoanRequestInput {
   id: string;
@@ -436,4 +445,68 @@ export interface LoanRequest extends LoanRequestInput {
   staffNote: string;
   updatedAt: string;
   files: StoredFile[];
+  source: RequestSource;
+  /** Staff member who entered an Office request. */
+  addedBy: string;
+  decision: LoanDecision | null;
+}
+
+export interface LoanDecision {
+  outcome: 'Approved' | 'Rejected';
+  /** Staff username and time (ISO) of the decision. */
+  by: string;
+  at: string;
+  /** Rejected: the reason. Approved: an optional note. */
+  reason: string;
+  /** Approved only: the terms printed on the agreement. */
+  agreement: Agreement | null;
+}
+
+/** What staff confirm when approving: the loan as it will be given, after valuing the security. */
+export interface ApprovalInput {
+  amount: number;
+  productCode: string;
+  frequency: string;
+  /** Planned disbursement date (YYYY-MM-DD); due dates count from it. */
+  disbursementDate: ISODate;
+  collateralType: string;
+  collateralDescription: string;
+  collateralSerial: string;
+  /** Market value found at valuation. */
+  collateralValue: number;
+  note: string;
+}
+
+export interface Installment { no: number; dueDate: ISODate; amount: number }
+
+/** Everything on the loan agreement, fixed at approval so the PDF never changes afterwards. */
+export interface Agreement {
+  number: string;
+  date: ISODate;
+  lender: { name: string; address: string; phone: string; licenceNumber: string };
+  productCode: string;
+  productName: string;
+  termDays: number;
+  rate: number;
+  frequency: string;
+  principal: number;
+  interest: number;
+  feeRate: number;
+  fee: number;
+  cashReceived: number;
+  totalRepayable: number;
+  annualisedCost: number;
+  instalments: number;
+  instalmentAmount: number;
+  disbursementDate: ISODate;
+  maturityDate: ISODate;
+  schedule: Installment[];
+  collateral: {
+    type: string;
+    description: string;
+    serial: string;
+    marketValue: number;
+    forcedSaleValue: number;
+    maxLoan: number;
+  };
 }

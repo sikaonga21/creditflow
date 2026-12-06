@@ -57,15 +57,17 @@ On Vercel the workbook is checked when it is uploaded: a file with the wrong pas
 
 ```
 server/     API: reads and decrypts the workbook (workbook.ts), admin sign-in (auth.ts),
-            website loan requests (requests.ts), documents (uploads.ts), routes (app.ts),
+            loan requests and decisions (requests.ts), documents (uploads.ts), routes (app.ts),
             Vercel Blob storage (blob.ts); started by index.ts (npm start) or vercel.ts (Vercel)
 scripts/    build-vercel.mjs: packages the site and API for Vercel
 shared/     Types and rules shared by server and browser: pricing.ts mirrors the workbook
             formulas; application.ts holds the document list, next-of-kin relationships
-            and the office hours offered for valuation visits
+            and the office hours offered for valuation visits; agreement.ts works out an
+            approved loan's terms and payment plan and holds the agreement's wording
 src/landing Public website: shared layout (header, footer), pages/ (one file per page)
 src/admin   Admin panel: dashboard, customers, applications, collateral, loans, repayments,
-            cash book, reports, arrears, checks, website requests, settings
+            cash book, reports, arrears, checks, loan requests, settings;
+            agreementPdf.ts makes the loan agreement PDF in the browser
 data/       loan-requests.json and uploads/ (documents), created by the first online application
             (server or PC only; on Vercel they live in the Blob store under requests/)
 ```
@@ -74,7 +76,9 @@ data/       loan-requests.json and uploads/ (documents), created by the first on
 
 - **Public website:** `/api/public/info` returns only business details, products, rates, collateral rules and dropdown lists. No customer data ever reaches the public bundle.
 - **Admin panel:** `/api/admin/*` requires sign-in and returns every register and report: Customers, Applications, Assessment, Collateral, Loans, Schedule, Repayments, Transactions, Arrears, Cash_Flow, Profitability, Portfolio, Checks, Settings and Lists. Values are the ones Excel calculated when the file was last saved.
-- **Online applications:** saved to `data/loan-requests.json` (on Vercel, `requests/<reference>.json` in the Blob store), not into the workbook, because its rows are formula-driven ("never insert rows"). Staff review them under **Website requests**, call the applicant, then use **Copy customer row** / **Copy application row** to paste them into the Customers sheet (column B) and the Applications sheet (column E). The customer row includes the first next of kin and the employer.
+- **Loan requests:** applications from the website, and clients staff add with **Add client** (on the Loan requests or Customers page: same details, no visit booked, documents optional). They are saved to `data/loan-requests.json` (on Vercel, `requests/<reference>.json` in the Blob store), not into the workbook, because its rows are formula-driven ("never insert rows"). Staff review each one under **Loan requests**, call the applicant, then use **Copy customer row** / **Copy application row** to paste them into the Customers sheet (column B) and the Applications sheet (column E). The customer row includes the first next of kin and the employer.
+- **Approve or reject:** each request is decided once, by a signed-in staff member, and the decision cannot be changed. Rejecting needs a reason. Approving fixes the loan as it will be given: amount, term, repayment, the day the money is paid out (today or up to 60 days ahead) and the security as valued. Pricing, instalments and due dates use the workbook's own formulas (Applications and Schedule sheets). As on the Loans sheet, lending more than the security supports (forced-sale value × maximum LTV) needs a written reason.
+- **Loan agreement:** an approved request gets agreement number `AGR-<reference>` and a PDF laid out like the workbook's Key_Facts sheet: parties, the loan, total to repay, security, payment plan, key terms, the borrower's declaration and signature lines for borrower, lender and witness. Staff open, download or share it (on a phone, e.g. by WhatsApp) from the request. The terms are saved at approval, so the PDF never changes later. Its wording is `AGREEMENT_TERMS` and `BORROWER_DECLARATION` in `shared/agreement.ts`; the workbook asks that a lawyer confirm it.
 - **What an application asks for:** personal details and the company the applicant works for, two next of kin (name, relationship, mobile), the loan and the item pledged, four documents (ID; bank slip or mobile money statement; photos of the item; proof of residence) and a day and hour for the valuation visit.
 - **Documents:** JPG, PNG, WEBP or PDF, up to 8 MB each and 40 MB in all. Large phone photos are shrunk in the browser before upload. The server checks each file's real type from its contents and stores it under `data/uploads/<reference>/` (on Vercel, `requests/<reference>/` in the Blob store) with a random name. Files are never served publicly: staff open them from the request in the admin panel.
 - **Valuation visits:** customers pick from the next 14 days, Monday to Friday 08:00–16:00 and Saturday 09:00–12:00 (hourly). Change `OFFICE_HOURS` in `shared/application.ts` to match your real hours.
@@ -85,6 +89,7 @@ Columns are matched by their heading text, so moving a column in Excel will not 
 
 - Change `ADMIN_PASSWORD` and keep `.env` private.
 - Set your real office hours in `shared/application.ts`.
+- Have a lawyer confirm the agreement wording in `shared/agreement.ts` (the workbook's Key_Facts sheet says the same of its key terms). The Money-lenders Act (Cap. 398) s.9 asks for a signed written memorandum before money is lent and a copy to the borrower within 7 days: print the agreement, sign it with the client and give them a copy.
 - `data/` (or, on Vercel, the Blob store) now holds copies of customers' IDs and statements. Keep it private, include it in backups, and delete documents you no longer need. On Vercel these copies are stored on Vercel's cloud servers, outside Zambia. Check your duties under Zambia's Data Protection Act with your lawyer.
 - On a server: serve over HTTPS behind a reverse proxy (nginx, Caddy or IIS), with the app on `127.0.0.1`. Vercel provides HTTPS itself.
 - Fill **Lending licence number** on the Settings sheet; the website footer shows it automatically.

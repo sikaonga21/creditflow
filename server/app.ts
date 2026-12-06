@@ -10,14 +10,18 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { issueSignedToken } from '@vercel/blob';
 import { handleUploadPresigned, type HandleUploadPresignedBody } from '@vercel/blob/client';
 import { FILE_EXT, MAX_FILE_BYTES, MAX_TOTAL_BYTES } from '../shared/application.ts';
-import type { PublicInfo, WorkbookData } from '../shared/types.ts';
+import type { LoanRequestInput, PublicInfo, WorkbookData } from '../shared/types.ts';
 import {
   adminConfigured, checkCredentials, clearSession, rateLimit, requireAdmin, sessionUser, setSession,
 } from './auth.ts';
 import { auth, BlobError, blobEnabled, sendBlob, storageErrorMessage } from './blob.ts';
 import { TooLargeError } from './errors.ts';
-import { addRequest, getRequest, listRequests, updateRequest, validateRequest, ValidationError } from './requests.ts';
-import { blobPath, filePath, readMultipart, UPLOAD_PATH, validateFiles, validateUploaded } from './uploads.ts';
+import {
+  addRequest, decideRequest, getRequest, listRequests, updateRequest, validateRequest, ValidationError,
+} from './requests.ts';
+import {
+  blobPath, filePath, readMultipart, UPLOAD_PATH, validateFiles, validateUploaded, type IncomingFile,
+} from './uploads.ts';
 import { getWorkbook, importWorkbook, WORKBOOK_UPLOAD, WorkbookError, workbookUploads } from './workbook.ts';
 
 export const app = express();
@@ -109,26 +113,30 @@ app.post('/api/public/uploads',
     return { allowedContentTypes: Object.keys(FILE_EXT), maximumSizeInBytes: MAX_FILE_BYTES };
   })));
 
-// The application itself. On a server: a multipart form with a JSON "data" field and the documents.
-// On Vercel: JSON { data, files: [{ kind, name, pathname }] } naming the documents already uploaded.
+/**
+ * Reads an application. On a server: a multipart form with a JSON "data" field and the documents.
+ * On Vercel: JSON { data, files: [{ kind, name, pathname }] } naming the documents already uploaded.
+ * `office`: entered by staff, who may leave out the appointment and the documents.
+ */
+async function readApplication(req: Request, info: PublicInfo, office: boolean): Promise<{ input: LoanRequestInput; files: IncomingFile[] }> {
+  if (req.is('application/json')) {
+    if (!blobEnabled()) throw new ValidationError({}, 'Invalid request.');
+    const body = (req.body ?? {}) as { data?: unknown; files?: unknown };
+    const input = validateRequest(body.data, info, { office });
+    return { input, files: await validateUploaded(body.files, { required: !office }) };
+  }
+  const form = await readMultipart(req, MAX_TOTAL_BYTES + 256 * 1024);
+  const data = form.get('data');
+  if (typeof data !== 'string' || data.length > 20_000) throw new ValidationError({}, 'Invalid request.');
+  const input = validateRequest(JSON.parse(data), info, { office });
+  return { input, files: await validateFiles(form, { required: !office }) };
+}
+
+// The application itself.
 app.post('/api/public/loan-requests',
   rateLimit(10, 60 * 60_000, 'Too many applications from this connection. Please call us instead.'),
   route(async (req, res) => {
-    const info = publicInfo(await getWorkbook());
-    let input;
-    let files;
-    if (req.is('application/json')) {
-      if (!blobEnabled()) throw new ValidationError({}, 'Invalid request.');
-      const body = (req.body ?? {}) as { data?: unknown; files?: unknown };
-      input = validateRequest(body.data, info);
-      files = await validateUploaded(body.files);
-    } else {
-      const form = await readMultipart(req, MAX_TOTAL_BYTES + 256 * 1024);
-      const data = form.get('data');
-      if (typeof data !== 'string' || data.length > 20_000) throw new ValidationError({}, 'Invalid request.');
-      input = validateRequest(JSON.parse(data), info);
-      files = await validateFiles(form);
-    }
+    const { input, files } = await readApplication(req, publicInfo(await getWorkbook()), false);
     const saved = await addRequest(input, files);
     res.status(201).json({ reference: saved.id });
   }));
@@ -208,6 +216,22 @@ admin.get('/loan-requests/:id/files/:fileId', route(async (req, res) => {
     return;
   }
   res.sendFile(filePath(r.id, f), { cacheControl: false, lastModified: false });
+}));
+// Staff add a client who applies at the office or on the phone (same form, documents optional).
+admin.post('/loan-requests/check', route(async (req, res) => {
+  validateRequest(req.body, publicInfo(await getWorkbook()), { office: true });
+  res.json({ ok: true });
+}));
+admin.post('/loan-requests', route(async (req, res) => {
+  const { input, files } = await readApplication(req, publicInfo(await getWorkbook()), true);
+  res.status(201).json(await addRequest(input, files, { source: 'Office', addedBy: sessionUser(req) ?? '' }));
+}));
+// Approve (with the final terms, which become the agreement) or reject. Made once, never changed.
+admin.post('/loan-requests/:id/decision', route(async (req, res) => {
+  const wb = await getWorkbook();
+  const decided = await decideRequest(String(req.params.id), req.body, sessionUser(req) ?? '', wb.settings, wb.lists.frequencies);
+  if (!decided) { res.status(404).json({ error: 'Request not found.' }); return; }
+  res.json(decided);
 }));
 admin.patch('/loan-requests/:id', route(async (req, res) => {
   const updated = await updateRequest(String(req.params.id), req.body ?? {});

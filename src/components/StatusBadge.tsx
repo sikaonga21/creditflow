@@ -3,7 +3,7 @@ import { CircleAlert, CircleCheck, CircleDot, Clock, Info } from 'lucide-react';
 export type Tone = 'good' | 'warn' | 'bad' | 'info' | 'neutral';
 
 const GOOD = /^(ok|active|current|approved|approve|settled|released|disbursed|yes|registered in excel|a - low)$/i;
-const BAD = /(error|overdue|declined|decline|default|written off|blacklisted|duplicate|missing|before settlement|unknown|not proceeding|d - high|^no$|sold|fix |problem|required|own application|negative)/i;
+const BAD = /(error|overdue|declined|decline|rejected|default|written off|blacklisted|duplicate|missing|before settlement|unknown|not proceeding|d - high|^no$|sold|fix |problem|required|own application|negative)/i;
 const WARN = /(review|due today|pending|awaiting|refer|maturing|ready for release|held|upcoming|c - elevated|b - moderate|incomplete|contacted|partly)/i;
 const INFO = /^(new|registered|inactive)$/i;
 

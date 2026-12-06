@@ -1,12 +1,15 @@
-// Loan requests sent from the public website. They are kept apart from the Excel file (whose
-// rows are formula-driven) so staff can review them in the admin panel and then register the
-// customer in the workbook. On a server or PC they are all in data/loan-requests.json; on
+// Loan requests: sent from the public website, or entered by staff for a client at the office.
+// They are kept apart from the Excel file (whose rows are formula-driven) so staff can review,
+// approve or reject them in the admin panel, give the client an agreement, and then register
+// the customer in the workbook. On a server or PC they are all in data/loan-requests.json; on
 // Vercel each one is requests/<id>.json in the private Blob store.
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { KIN_RELATIONSHIPS, meetingDays, meetingSlots, phoneKey } from '../shared/application.ts';
+import { buildAgreement, securitySupports } from '../shared/agreement.ts';
+import { addDays, KIN_RELATIONSHIPS, lusakaToday, meetingDays, meetingSlots, phoneKey } from '../shared/application.ts';
 import {
-  LOAN_REQUEST_STATUSES, type LoanRequest, type LoanRequestInput, type LoanRequestStatus, type NextOfKin, type PublicInfo,
+  statusChoices, type ApprovalInput, type LoanDecision, type LoanRequest, type LoanRequestInput, type LoanRequestStatus,
+  type NextOfKin, type PublicInfo, type RequestSource, type Settings,
 } from '../shared/types.ts';
 import * as blob from './blob.ts';
 import { ValidationError } from './errors.ts';
@@ -20,9 +23,9 @@ const blobFile = (id: string) => `requests/${id}.json`;
 const idNumber = (id: string) => Number(id.replace(/\D/g, '')) || 0;
 const makeId = (n: number) => `WEB-${String(n).padStart(4, '0')}`;
 
-/** Requests saved before documents, next of kin and appointments were added. */
-const before: Pick<LoanRequest, 'employer' | 'nextOfKin' | 'meetingDate' | 'meetingTime' | 'files'> =
-  { employer: '', nextOfKin: [], meetingDate: '', meetingTime: '', files: [] };
+/** Requests saved before documents, next of kin, appointments, staff entry and decisions were added. */
+const before: Pick<LoanRequest, 'employer' | 'nextOfKin' | 'meetingDate' | 'meetingTime' | 'files' | 'source' | 'addedBy' | 'decision'> =
+  { employer: '', nextOfKin: [], meetingDate: '', meetingTime: '', files: [], source: 'Website', addedBy: '', decision: null };
 const upgrade = (r: LoanRequest): LoanRequest => ({ ...before, ...r });
 
 let queue: Promise<unknown> = Promise.resolve();
@@ -79,7 +82,11 @@ const money = (v: unknown): number | null => {
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
 };
 
-export function validateRequest(body: unknown, info: PublicInfo): LoanRequestInput {
+/**
+ * Checks an application. `office`: staff entering it for a client who is with them, so no
+ * valuation appointment is booked.
+ */
+export function validateRequest(body: unknown, info: PublicInfo, { office = false } = {}): LoanRequestInput {
   const b = (body ?? {}) as Record<string, unknown>;
   const errors: Record<string, string> = {};
   const oneOf = (field: string, options: string[], required = true): string => {
@@ -119,6 +126,7 @@ export function validateRequest(body: unknown, info: PublicInfo): LoanRequestInp
     consent: b.consent === true,
   };
   if (input.customerType === 'Business') input.employer = '';
+  if (office) { input.meetingDate = ''; input.meetingTime = ''; }
 
   if (input.fullName.length < 3) errors.fullName = 'Please enter your full name.';
   if (input.idNumber.length < 4) errors.idNumber = 'Please enter your ID number.';
@@ -134,7 +142,7 @@ export function validateRequest(body: unknown, info: PublicInfo): LoanRequestInp
     else if (seen.has(phoneKey(k.mobile))) errors[`kin${i}.mobile`] = i === 0 || phoneKey(k.mobile) === phoneKey(input.mobile) ? 'Use their number, not your own.' : 'Use a different person from next of kin 1.';
     seen.add(phoneKey(k.mobile));
   });
-  if (!meetingDays().includes(input.meetingDate)) errors.meetingDate = 'Please choose a day to meet us.';
+  if (office) { /* no appointment */ } else if (!meetingDays().includes(input.meetingDate)) errors.meetingDate = 'Please choose a day to meet us.';
   else if (!meetingSlots(input.meetingDate).includes(input.meetingTime)) errors.meetingTime = 'Please choose a time.';
   if (input.amount < 100) errors.amount = 'Please enter an amount of at least K100.';
   if (input.amount > 10_000_000) errors.amount = 'Please enter a smaller amount.';
@@ -147,16 +155,22 @@ export function validateRequest(body: unknown, info: PublicInfo): LoanRequestInp
   return input;
 }
 
-function newRequest(id: string, input: LoanRequestInput, files: IncomingFile[]): LoanRequest {
+export interface Origin { source: RequestSource; addedBy: string }
+
+function newRequest(id: string, input: LoanRequestInput, files: IncomingFile[], origin: Origin): LoanRequest {
   const now = new Date().toISOString();
-  return { ...input, id, submittedAt: now, status: 'New', staffNote: '', updatedAt: now, files: describeFiles(files) };
+  return {
+    ...input, id, submittedAt: now, status: 'New', staffNote: '', updatedAt: now, files: describeFiles(files), ...origin, decision: null,
+  };
 }
 
-export async function addRequest(input: LoanRequestInput, files: IncomingFile[]): Promise<LoanRequest> {
+export async function addRequest(
+  input: LoanRequestInput, files: IncomingFile[], origin: Origin = { source: 'Website', addedBy: '' },
+): Promise<LoanRequest> {
   if (!blob.blobEnabled()) {
     return exclusive(async () => {
       const all = await diskList();
-      const request = newRequest(makeId(all.reduce((m, r) => Math.max(m, idNumber(r.id)), 0) + 1), input, files);
+      const request = newRequest(makeId(all.reduce((m, r) => Math.max(m, idNumber(r.id)), 0) + 1), input, files, origin);
       try {
         await storeFiles(request.id, files, request.files);
         await diskSave([...all, request]);
@@ -171,7 +185,7 @@ export async function addRequest(input: LoanRequestInput, files: IncomingFile[])
   // applications sent at the same moment never share a number.
   let n = (await blobIds()).reduce((m, id) => Math.max(m, idNumber(id)), 0) + 1;
   for (let attempt = 0; attempt < 8; attempt++, n++) {
-    const request = newRequest(makeId(n), input, files);
+    const request = newRequest(makeId(n), input, files, origin);
     try {
       await blob.writeJson(blobFile(request.id), request, false);
     } catch (e) {
@@ -191,20 +205,23 @@ export async function addRequest(input: LoanRequestInput, files: IncomingFile[])
 }
 
 function applyPatch(r: LoanRequest, patch: { status?: unknown; staffNote?: unknown }): void {
-  if (patch.status !== undefined) {
-    if (!LOAN_REQUEST_STATUSES.includes(patch.status as LoanRequestStatus)) throw new ValidationError({ status: 'Unknown status.' });
+  if (patch.status !== undefined && patch.status !== r.status) {
+    if (!statusChoices(r.decision).includes(patch.status as LoanRequestStatus)) {
+      throw new ValidationError({ status: 'Use Approve or Reject to decide an application. A decision cannot be changed.' });
+    }
     r.status = patch.status as LoanRequestStatus;
   }
   if (patch.staffNote !== undefined) r.staffNote = text(patch.staffNote, 1000);
   r.updatedAt = new Date().toISOString();
 }
 
-export async function updateRequest(id: string, patch: { status?: unknown; staffNote?: unknown }): Promise<LoanRequest | null> {
+/** Reads, changes and saves one request (one at a time on disk). Returns null if there is none. */
+async function change(id: string, fn: (r: LoanRequest) => void): Promise<LoanRequest | null> {
   if (!ID.test(id)) return null;
   if (blob.blobEnabled()) {
     const r = await getRequest(id);
     if (!r) return null;
-    applyPatch(r, patch);
+    fn(r);
     await blob.writeJson(blobFile(id), r);
     return r;
   }
@@ -212,8 +229,83 @@ export async function updateRequest(id: string, patch: { status?: unknown; staff
     const all = await diskList();
     const r = all.find((x) => x.id === id);
     if (!r) return null;
-    applyPatch(r, patch);
+    fn(r);
     await diskSave(all);
     return r;
+  });
+}
+
+export const updateRequest = (id: string, patch: { status?: unknown; staffNote?: unknown }) => change(id, (r) => applyPatch(r, patch));
+
+/** How far ahead staff may plan the disbursement when approving. */
+const MAX_DAYS_AHEAD = 60;
+
+function validateApproval(body: unknown, settings: Settings, frequencies: string[]): ApprovalInput {
+  const b = (body ?? {}) as Record<string, unknown>;
+  const errors: Record<string, string> = {};
+  const today = lusakaToday();
+  const input: ApprovalInput = {
+    amount: money(b.amount) ?? 0,
+    productCode: text(b.productCode, 20),
+    frequency: text(b.frequency, 30),
+    disbursementDate: text(b.disbursementDate, 10),
+    collateralType: text(b.collateralType, 60),
+    collateralDescription: text(b.collateralDescription, 200),
+    collateralSerial: text(b.collateralSerial, 60),
+    collateralValue: money(b.collateralValue) ?? 0,
+    note: text(b.note, 500),
+  };
+  if (input.amount < 100) errors.amount = 'Enter an amount of at least K100.';
+  else if (input.amount > 10_000_000) errors.amount = 'Enter a smaller amount.';
+  if (!settings.products.some((p) => p.code === input.productCode)) errors.productCode = 'Choose a term.';
+  if (!frequencies.includes(input.frequency)) errors.frequency = 'Choose how it is repaid.';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.disbursementDate) || input.disbursementDate < today) {
+    errors.disbursementDate = 'Choose today or a later date: the money cannot be paid out before the approval.';
+  } else if (input.disbursementDate > addDays(today, MAX_DAYS_AHEAD)) {
+    errors.disbursementDate = `Choose a date within ${MAX_DAYS_AHEAD} days.`;
+  }
+  if (!settings.collateralRules.some((c) => c.type === input.collateralType)) errors.collateralType = 'Choose the type of security.';
+  if (input.collateralDescription.length < 3) errors.collateralDescription = 'Describe the item held as security.';
+  if (input.collateralValue <= 0) errors.collateralValue = 'Enter the value found when the item was checked.';
+  const supports = securitySupports(settings, input.collateralType, input.collateralValue);
+  // As on the Loans sheet: above what the security supports only with a reason (the override).
+  if (!errors.amount && supports && input.amount > supports.maxLoan && input.note.length < 5) {
+    errors.note = `The security supports at most K${supports.maxLoan.toLocaleString('en-GB')}. Lower the amount, or give the reason for lending more here.`;
+  }
+  if (Object.keys(errors).length) throw new ValidationError(errors, 'Please check the highlighted fields.');
+  return input;
+}
+
+/**
+ * Approves (with the final terms, which become the agreement) or rejects an application.
+ * A decision is made once: it cannot be changed or made again.
+ */
+export function decideRequest(
+  id: string, body: unknown, by: string, settings: Settings, frequencies: string[],
+): Promise<LoanRequest | null> {
+  const b = (body ?? {}) as { outcome?: unknown; approval?: unknown; reason?: unknown };
+  return change(id, (r) => {
+    if (r.decision) {
+      const when = new Date(r.decision.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+      throw new ValidationError({}, `This application was already ${r.decision.outcome.toLowerCase()} by ${r.decision.by} on ${when}.`);
+    }
+    if (r.status === 'Not proceeding' || r.status === 'Registered in Excel') {
+      throw new ValidationError({}, `This application is marked "${r.status}". Set its status back to New or Contacted first.`);
+    }
+    const at = new Date().toISOString();
+    let decision: LoanDecision;
+    if (b.outcome === 'Approved') {
+      const input = validateApproval(b.approval, settings, frequencies);
+      decision = { outcome: 'Approved', by, at, reason: input.note, agreement: buildAgreement(r.id, input, settings, lusakaToday()) };
+    } else if (b.outcome === 'Rejected') {
+      const reason = text(b.reason, 500);
+      if (reason.length < 5) throw new ValidationError({ reason: 'Give the reason, so the client can be told why.' }, 'Please give a reason.');
+      decision = { outcome: 'Rejected', by, at, reason, agreement: null };
+    } else {
+      throw new ValidationError({}, 'Invalid request.');
+    }
+    r.decision = decision;
+    r.status = decision.outcome;
+    r.updatedAt = at;
   });
 }

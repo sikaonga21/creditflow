@@ -50,14 +50,17 @@ function cleanName(name: string): string {
 
 const mb = (n: number) => `${Math.round(n / 1024 / 1024)} MB`;
 
-/** Checks the documents sent with the form against the rules in shared/application.ts. */
-export async function validateFiles(form: FormData): Promise<IncomingFile[]> {
+/**
+ * Checks the documents sent with the form against the rules in shared/application.ts.
+ * `required`: every kind of document must be there (the website form); staff may add none.
+ */
+export async function validateFiles(form: FormData, { required = true } = {}): Promise<IncomingFile[]> {
   const errors: Record<string, string> = {};
   const out: IncomingFile[] = [];
   for (const rule of DOCUMENTS) {
     const key = `files.${rule.kind}`;
     const files = form.getAll(rule.kind).filter((v): v is File => typeof v !== 'string' && v.size > 0);
-    if (files.length === 0) { errors[key] = rule.missing; continue; }
+    if (files.length === 0) { if (required) errors[key] = rule.missing; continue; }
     if (files.length > rule.maxFiles) { errors[key] = `Please send at most ${rule.maxFiles} files here.`; continue; }
     for (const f of files) {
       const name = cleanName(f.name);
@@ -82,7 +85,7 @@ export const UPLOAD_PATH = new RegExp(`^incoming/[A-Za-z0-9-]{20,40}/(${KINDS})-
 const UPLOADED_PATH = new RegExp(`^incoming/[A-Za-z0-9-]{20,40}/(${KINDS})-\\d{1,2}(-[A-Za-z0-9]+)?\\.(${EXTS})$`);
 
 /** Checks the documents the browser uploaded to the Blob store, from their real contents. */
-export async function validateUploaded(refs: unknown): Promise<IncomingFile[]> {
+export async function validateUploaded(refs: unknown, { required = true } = {}): Promise<IncomingFile[]> {
   const list = (Array.isArray(refs) ? refs : []).slice(0, 40) as { kind?: unknown; name?: unknown; pathname?: unknown }[];
   const errors: Record<string, string> = {};
   const out: IncomingFile[] = [];
@@ -90,7 +93,7 @@ export async function validateUploaded(refs: unknown): Promise<IncomingFile[]> {
   for (const rule of DOCUMENTS) {
     const key = `files.${rule.kind}`;
     const files = list.filter((f) => f?.kind === rule.kind);
-    if (files.length === 0) { errors[key] = rule.missing; continue; }
+    if (files.length === 0) { if (required) errors[key] = rule.missing; continue; }
     if (files.length > rule.maxFiles) { errors[key] = `Please send at most ${rule.maxFiles} files here.`; continue; }
     const checked = await Promise.all(files.map(async (f) => {
       const name = cleanName(typeof f.name === 'string' ? f.name : '');

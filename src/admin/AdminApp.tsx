@@ -43,6 +43,7 @@ export default function AdminApp() {
   return (
     <AdminDataProvider
       canUpload={auth.workbookUpload}
+      username={auth.username}
       onSignedOut={signedOut}
       fallback={<FullPageSpinner label="Reading the Excel workbook…" />}
       errorView={(message, retry, upload) => (
@@ -127,7 +128,7 @@ function Shell({ username, onSignedOut }: { username: string; onSignedOut: () =>
   const groups: { title: string; items: { to: string; label: string; icon: typeof Users; count?: number; alert?: boolean }[] }[] = [
     { title: 'Overview', items: [
       { to: '/admin', label: 'Dashboard', icon: LayoutDashboard },
-      { to: '/admin/requests', label: 'Website requests', icon: Inbox, count: newRequests, alert: newRequests > 0 },
+      { to: '/admin/requests', label: 'Loan requests', icon: Inbox, count: newRequests, alert: newRequests > 0 },
     ] },
     { title: 'Lending', items: [
       { to: '/admin/customers', label: 'Customers', icon: Users, count: wb.customers.length },

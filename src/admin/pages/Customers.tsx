@@ -1,4 +1,4 @@
-import { ArrowLeft, Phone, Printer } from 'lucide-react';
+import { ArrowLeft, Phone, Printer, UserPlus } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
 import type { Customer } from '../../../shared/types.ts';
 import DataTable, { type Column } from '../../components/DataTable.tsx';
@@ -34,7 +34,12 @@ export default function CustomersPage() {
     <>
       <PageHeader
         title="Customers"
-        subtitle={`${count(wb.customers.length)} borrowers registered · register capacity ${capacity}`}
+        subtitle={`${count(wb.customers.length)} borrowers registered in the workbook · register capacity ${capacity}`}
+        actions={(
+          <Link to="/admin/requests?add=1" className="btn btn-primary btn-sm" title="New clients are added as loan requests, approved there, then registered in the workbook.">
+            <UserPlus size={15} aria-hidden /> Add client
+          </Link>
+        )}
       />
       <DataTable
         rows={wb.customers}

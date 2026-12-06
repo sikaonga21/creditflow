@@ -61,7 +61,9 @@ export function EmptyState({ icon, title, text }: { icon?: ReactNode; title: str
   );
 }
 
-export function Drawer({ title, subtitle, onClose, children, footer }: { title: ReactNode; subtitle?: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
+export function Drawer({ title, subtitle, onClose, children, footer, wide }: {
+  title: ReactNode; subtitle?: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean;
+}) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
@@ -69,7 +71,7 @@ export function Drawer({ title, subtitle, onClose, children, footer }: { title: 
   }, [onClose]);
   return (
     <div className="drawer-backdrop" onClick={onClose}>
-      <aside className="drawer" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+      <aside className={`drawer${wide ? ' wide' : ''}`} role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <header className="drawer-head">
           <div>
             <h2>{title}</h2>

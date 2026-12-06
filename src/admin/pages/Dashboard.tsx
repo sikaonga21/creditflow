@@ -48,7 +48,7 @@ export default function DashboardPage() {
       {newRequests.length > 0 && (
         <Link to="/admin/requests" className="attention info">
           <Inbox size={18} aria-hidden />
-          <span>{newRequests.length} new loan request{newRequests.length > 1 ? 's' : ''} from the website</span>
+          <span>{newRequests.length} new loan request{newRequests.length > 1 ? 's' : ''} to review</span>
           <ArrowRight size={16} aria-hidden />
         </Link>
       )}

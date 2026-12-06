@@ -11,6 +11,11 @@ interface AdminData {
   reload: () => Promise<void>;
   refreshRequests: () => Promise<void>;
   saveRequest: (id: string, patch: Partial<Pick<LoanRequest, 'status' | 'staffNote'>>) => Promise<void>;
+  /** Shows a request the server just saved (a new client, or a decision). */
+  putRequest: (r: LoanRequest) => void;
+  /** Staff member signed in. */
+  username: string;
+  flash: (msg: string) => void;
   /** On Vercel staff upload the workbook after saving it; on a server the site reads the file itself. */
   canUpload: boolean;
   /** Progress text while a workbook upload is running, otherwise null. */
@@ -28,9 +33,10 @@ export function useAdmin(): AdminData {
 
 const POLL_MS = 60_000;
 
-export function AdminDataProvider({ children, canUpload, onSignedOut, fallback, errorView }: {
+export function AdminDataProvider({ children, canUpload, username, onSignedOut, fallback, errorView }: {
   children: ReactNode;
   canUpload: boolean;
+  username: string;
   onSignedOut: () => void;
   fallback: ReactNode;
   /** `upload` is set when the workbook can be uploaded here (e.g. none has been uploaded yet). */
@@ -49,10 +55,10 @@ export function AdminDataProvider({ children, canUpload, onSignedOut, fallback, 
     else setError(e instanceof Error ? e.message : 'Could not load data.');
   }, [onSignedOut]);
 
-  const flash = (msg: string) => {
+  const flash = useCallback((msg: string) => {
     setNotice(msg);
     window.setTimeout(() => setNotice(''), 4000);
-  };
+  }, []);
 
   const accept = (data: WorkbookData) => {
     modified.current = data.source.modifiedAt;
@@ -119,13 +125,19 @@ export function AdminDataProvider({ children, canUpload, onSignedOut, fallback, 
     setRequests((all) => all.map((r) => (r.id === id ? updated : r)));
   }, []);
 
+  const putRequest = useCallback((r: LoanRequest) => {
+    setRequests((all) => (all.some((x) => x.id === r.id) ? all.map((x) => (x.id === r.id ? r : x)) : [r, ...all]));
+  }, []);
+
   if (!wb) {
     if (!error) return <>{fallback}</>;
     return <>{errorView(error, () => void load(), canUpload ? { run: uploadWorkbook, busy: uploading } : null)}</>;
   }
 
   return (
-    <Ctx.Provider value={{ wb, requests, reloading, notice, reload, refreshRequests, saveRequest, canUpload, uploading, uploadWorkbook }}>
+    <Ctx.Provider value={{
+      wb, requests, reloading, notice, reload, refreshRequests, saveRequest, putRequest, username, flash, canUpload, uploading, uploadWorkbook,
+    }}>
       {error && <div className="admin-error-bar" role="alert">{error}</div>}
       {children}
     </Ctx.Provider>
