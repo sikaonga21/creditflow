@@ -1,0 +1,10 @@
+node_modules
+dist
+*.tsbuildinfo
+.env
+data/*.json
+*.xlsx
+~$*.xlsx
+data/uploads/
+.claude/
+.vscode/
