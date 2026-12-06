@@ -1,6 +1,6 @@
 // On Vercel, files go from the browser straight to the private file store (a Vercel Function
-// accepts at most 4.5 MB per request). The server hands out a short-lived permission for each
-// file, checks what arrived, and only then saves the application or the workbook.
+// accepts at most 4.5 MB per request). For each file the server hands out a presigned URL that
+// allows only that upload, checks what arrived, and only then saves the application or workbook.
 import { FILE_EXT, type DocumentKind } from '../../shared/application.ts';
 import { ApiError } from './api.ts';
 
@@ -9,9 +9,9 @@ export interface UploadedDocument { kind: DocumentKind; name: string; pathname: 
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 async function send(pathname: string, file: File, handleUploadUrl: string, contentType: string, onProgress: (loaded: number) => void) {
-  const { upload } = await import('@vercel/blob/client');
+  const { uploadPresigned } = await import('@vercel/blob/client');
   try {
-    const blob = await upload(pathname, file, {
+    const blob = await uploadPresigned(pathname, file, {
       access: 'private', handleUploadUrl, contentType, multipart: file.size > 8 * 1024 * 1024,
       onUploadProgress: ({ loaded }) => onProgress(loaded),
     });

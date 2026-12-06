@@ -33,12 +33,12 @@ npm start            # http://127.0.0.1:3010
 
 One-time setup in the Vercel project:
 
-1. **Storage → Create → Blob**, choose **Private** access (and the region closest to your customers), and connect it to the project with **Add a read-write token env var** ticked. This adds `BLOB_READ_WRITE_TOKEN`, which browser uploads need. (Already connected without it? Open the store → **Projects** → **Update Project Connection** and tick it.)
+1. **Storage → Create → Blob**, choose **Private** access (and the region closest to your customers), and connect it to the project. This adds `BLOB_STORE_ID` and `BLOB_WEBHOOK_PUBLIC_KEY` (the site uses Vercel's short-lived OIDC credentials with them; a `BLOB_READ_WRITE_TOKEN` also works but is not needed).
 2. **Settings → Environment Variables:** add `CF_XLSX_PASSWORD`, `ADMIN_USERNAME`, `ADMIN_PASSWORD` and `SESSION_SECRET` (see the table below). `CF_XLSX_PATH`, `PORT` and `HOST` are not used on Vercel.
 3. **Redeploy** (Deployments → ⋯ → Redeploy) so the new settings take effect.
 4. Sign in at `/admin` and **upload the workbook**. Until then the website says loan details are not available.
 
-On Vercel the workbook is checked when it is uploaded: a file with the wrong password or missing sheets is refused and the previous one stays. It is kept as `workbook/current.xlsx` in the Blob store, and read again after each deploy. Documents are uploaded by the browser straight to the Blob store (a Vercel Function accepts at most 4.5 MB per request); the server then checks each file's real type before saving the application. Uploads that are never sent with an application are deleted after a day.
+On Vercel the workbook is checked when it is uploaded: a file with the wrong password or missing sheets is refused and the previous one stays. It is kept as `workbook/current.xlsx` in the Blob store, and read again after each deploy. Documents are uploaded by the browser straight to the Blob store through presigned URLs that allow only that one upload, for 15 minutes (a Vercel Function accepts at most 4.5 MB per request); the server then checks each file's real type before saving the application. Uploads that are never sent with an application are deleted after a day.
 
 ## Settings (`.env`, or the Vercel project's Environment Variables)
 
@@ -49,7 +49,7 @@ On Vercel the workbook is checked when it is uploaded: a file with the wrong pas
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | Admin panel sign-in. **Change the password before going live.** |
 | `SESSION_SECRET` | Long random string that signs admin session cookies |
 | `PORT`, `HOST` | Where the API listens (default `127.0.0.1:3010`) |
-| `BLOB_READ_WRITE_TOKEN` | Set by Vercel when a Blob store is connected. When present, the site uses the Blob store instead of the workbook file and `data/` |
+| `BLOB_STORE_ID` (or `BLOB_READ_WRITE_TOKEN`) | Set by Vercel when a Blob store is connected. When present, the site uses the Blob store instead of the workbook file and `data/` |
 
 `.env` holds secrets and is git-ignored. `.env.example` lists the variables without values.
 

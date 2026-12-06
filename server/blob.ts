@@ -1,25 +1,19 @@
 // Private Vercel Blob storage, used when the site runs on Vercel, where the disk is wiped
-// between requests. Connecting a *private* Blob store to the Vercel project sets
-// BLOB_READ_WRITE_TOKEN. Without it (a normal server or PC) everything stays on disk.
+// between requests. Connecting a *private* Blob store to the Vercel project sets BLOB_STORE_ID
+// (used with Vercel's short-lived OIDC credentials), or BLOB_READ_WRITE_TOKEN if that option
+// was ticked; either works. Without them (a normal server or PC) everything stays on disk.
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { Response as ExpressResponse } from 'express';
 import { BlobNotFoundError, copy, del, get, head, list, put } from '@vercel/blob';
 
-export const blobEnabled = (): boolean => Boolean(process.env.BLOB_READ_WRITE_TOKEN);
+export const blobEnabled = (): boolean => Boolean(process.env.BLOB_STORE_ID || process.env.BLOB_READ_WRITE_TOKEN);
 
-/** Running on Vercel without the store's read-write token: nothing can be read or saved. */
+/** Running on Vercel without a connected store: nothing can be read or saved. */
 export const blobMissing = (): boolean => Boolean(process.env.VERCEL) && !blobEnabled();
 
-/**
- * What to do about it. The dashboard connects a store with short-lived (OIDC) credentials
- * only, unless "Add a read-write token env var" is ticked; browser uploads need that token.
- */
-export const blobMissingMessage = (): string => (process.env.BLOB_STORE_ID
-  ? 'The Blob store is connected without a read-write token. In Vercel open Storage, then your Blob store, then Projects: '
-    + 'on this project choose Update Project Connection, tick "Add a read-write token env var", save, then redeploy.'
-  : 'Storage is not set up: connect a private Blob store to this Vercel project (Storage tab), '
-    + 'ticking "Add a read-write token env var", then redeploy.');
+export const blobMissingMessage = (): string =>
+  'Storage is not set up: connect a private Blob store to this Vercel project (Storage tab), then redeploy.';
 
 const access = 'private' as const;
 

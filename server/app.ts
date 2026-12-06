@@ -7,7 +7,8 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
+import { issueSignedToken } from '@vercel/blob';
+import { handleUploadPresigned, type HandleUploadPresignedBody } from '@vercel/blob/client';
 import { FILE_EXT, MAX_FILE_BYTES, MAX_TOTAL_BYTES } from '../shared/application.ts';
 import type { PublicInfo, WorkbookData } from '../shared/types.ts';
 import {
@@ -56,18 +57,31 @@ function publicInfo(wb: WorkbookData): PublicInfo {
   };
 }
 
-/** Answers a Vercel Blob client-upload token request. Only token requests are accepted. */
-async function uploadToken(
+/**
+ * Lets the browser upload one file straight to the Blob store: answers with a presigned URL
+ * that only allows a PUT to that pathname, of the allowed types and size, within 15 minutes.
+ * Presigned URLs work with the credentials Vercel gives a connected store by default (OIDC).
+ * The pathnames contain a random folder or name, so they cannot be guessed.
+ */
+async function uploadUrl(
   req: Request, res: Response,
   rules: (pathname: string) => { allowedContentTypes: string[]; maximumSizeInBytes: number },
 ): Promise<void> {
   if (!blobEnabled()) { res.status(404).json({ error: 'Not found.' }); return; }
-  const body = req.body as HandleUploadBody | undefined;
-  if (body?.type !== 'blob.generate-client-token') throw new ValidationError({}, 'Invalid request.');
-  const result = await handleUpload({
+  const body = req.body as HandleUploadPresignedBody | undefined;
+  // Only URL requests: no upload-completed callbacks are used or accepted.
+  if (body?.type !== 'blob.generate-presigned-url') throw new ValidationError({}, 'Invalid request.');
+  const result = await handleUploadPresigned({
     request: req,
     body,
-    onBeforeGenerateToken: async (pathname) => ({ ...rules(pathname), addRandomSuffix: true, allowOverwrite: false, ttlDays: 1 }),
+    // Only needed to verify callbacks, which this route refuses above.
+    webhookPublicKey: process.env.BLOB_WEBHOOK_PUBLIC_KEY || 'unused',
+    getSignedToken: async (pathname) => {
+      const limits = rules(pathname);
+      const validUntil = Date.now() + 15 * 60_000;
+      const token = await issueSignedToken({ pathname, operations: ['put'], validUntil, ...limits });
+      return { token, urlOptions: { ...limits, validUntil, allowOverwrite: false, addRandomSuffix: false, ttlDays: 1 } };
+    },
   });
   res.json(result);
 }
@@ -90,7 +104,7 @@ app.post('/api/public/loan-requests/check',
 // On Vercel: lets the browser upload one document straight to the private Blob store.
 app.post('/api/public/uploads',
   rateLimit(60, 15 * 60_000, 'Too many uploads from this connection. Please wait a few minutes.'),
-  route((req, res) => uploadToken(req, res, (pathname) => {
+  route((req, res) => uploadUrl(req, res, (pathname) => {
     if (!UPLOAD_PATH.test(pathname)) throw new ValidationError({}, 'Invalid file name.');
     return { allowedContentTypes: Object.keys(FILE_EXT), maximumSizeInBytes: MAX_FILE_BYTES };
   })));
@@ -159,7 +173,7 @@ admin.get('/workbook', route(async (_req, res) => { res.json(await getWorkbook()
 admin.get('/workbook/source', route(async (_req, res) => { res.json((await getWorkbook()).source); }));
 admin.post('/workbook/reload', route(async (_req, res) => { res.json(await getWorkbook(true)); }));
 // On Vercel: staff upload the saved Excel file, which then replaces the current one.
-admin.post('/workbook/upload', route((req, res) => uploadToken(req, res, (pathname) => {
+admin.post('/workbook/upload', route((req, res) => uploadUrl(req, res, (pathname) => {
   if (!WORKBOOK_UPLOAD.test(pathname)) throw new ValidationError({}, 'Invalid file name.');
   return {
     allowedContentTypes: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/octet-stream'],
