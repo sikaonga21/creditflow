@@ -39,6 +39,12 @@ export default function Footer({ info }: { info: PublicInfo | null }) {
         <p>© {new Date().getFullYear()} {info?.businessName ?? 'CreditFlow Financial Services'}. All rights reserved.</p>
         <Link to="/admin" className="staff-link"><LockKeyhole size={14} aria-hidden /> Staff sign-in</Link>
       </div>
+      <div className="container footer-credit">
+        <p>
+          Designed &amp; Developed by{' '}
+          <a href="https://sikaonga.vercel.app" target="_blank" rel="noopener noreferrer">Sikaonga</a>
+        </p>
+      </div>
     </footer>
   );
 }
