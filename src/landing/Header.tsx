@@ -1,6 +1,7 @@
 import { Menu, Phone, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router';
+import { PHONES } from './contact.ts';
 
 export const PAGES = [
   { to: '/loans', label: 'Loans' },
@@ -11,7 +12,8 @@ export const PAGES = [
   { to: '/contact', label: 'Contact' },
 ];
 
-export default function Header({ phone }: { phone: string }) {
+export default function Header() {
+  const phone = PHONES[0];
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const { pathname } = useLocation();
@@ -35,11 +37,9 @@ export default function Header({ phone }: { phone: string }) {
           <Link to="/apply" className="btn btn-primary nav-cta">Apply now</Link>
         </nav>
         <div className="header-actions">
-          {phone && (
-            <a className="header-phone" href={`tel:${phone}`}>
-              <Phone size={16} aria-hidden /> <span>{phone}</span>
-            </a>
-          )}
+          <a className="header-phone" href={`tel:${phone.tel}`}>
+            <Phone size={16} aria-hidden /> <span>{phone.label}</span>
+          </a>
           <Link to="/apply" className="btn btn-primary btn-sm header-cta">Apply now</Link>
           <button
             type="button"

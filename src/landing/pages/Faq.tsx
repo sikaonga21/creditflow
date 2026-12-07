@@ -2,6 +2,8 @@ import { ChevronDown } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { pct } from '../../lib/format.ts';
+import { PHONES } from '../contact.ts';
+import { LATE_CHARGE } from '../terms.ts';
 import PageHero from '../PageHero.tsx';
 import { useInfo } from '../PublicLayout.tsx';
 import { orList } from '../selection.ts';
@@ -29,15 +31,15 @@ export default function FaqPage() {
     },
     {
       q: 'How is the interest worked out?',
-      a: 'It is one flat charge for the whole term: the amount you borrow times the rate for your chosen term. It is not compounded, and you see the exact total on your Key Facts sheet before you sign.',
+      a: 'Your rate is fixed by the term you choose, and it is one flat charge for the whole term: the amount you borrow times that rate. It is not compounded, and you see the exact total on your loan agreement before you sign.',
     },
     {
       q: 'What happens if I pay late?',
-      a: 'No penalty interest is added after the due date. Please talk to us early if you are struggling so we can agree a way forward.',
+      a: `${LATE_CHARGE} Please talk to us early if you are struggling so we can agree a way forward.`,
     },
     {
       q: 'Can I repay early?',
-      a: 'Yes. Payments go to interest first, then to the amount borrowed. The full-term interest normally applies; ask us about any discount before you settle.',
+      a: 'Yes. You may repay or settle your balance before the due date at any time, with no extra charge or penalty. Ask us for your balance first.',
     },
     {
       q: 'Where is my item kept, and when do I get it back?',
@@ -45,7 +47,7 @@ export default function FaqPage() {
     },
     {
       q: 'What if I cannot repay at all?',
-      a: 'After due notice, the item may be lawfully sold. Anything left over after the amount owed and lawful costs is paid back to you.',
+      a: 'We first give you a formal written default notice with 7 calendar days to settle the balance. If it is still not settled after those 7 days, we may repossess and sell the item to recover the amount borrowed, the interest and lawful costs. Anything left over after your account is settled is returned to you.',
     },
     {
       q: 'How do I receive the money and make payments?',
@@ -57,7 +59,7 @@ export default function FaqPage() {
       <PageHero
         name="FAQ"
         title="Good to know before you borrow"
-        lead={<>Still unsure? {info?.phone ? <>Call us on <a href={`tel:${info.phone}`}>{info.phone}</a></> : <Link to="/contact">Contact us</Link>} and a loan officer will talk you through it.</>}
+        lead={<>Still unsure? Call or WhatsApp us on {PHONES.map((p, i) => <span key={p.tel}>{i > 0 && ' or '}<a href={`tel:${p.tel}`}>{p.label}</a></span>)} and a loan officer will talk you through it.</>}
       />
       <section className="section">
         <div className="container">

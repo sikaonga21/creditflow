@@ -209,7 +209,7 @@ function CapacityCalculator({ info, type, value, onType, onValue, onApply, ids }
               onChange={(e) => onValue(Number(e.target.value))}
             />
           </div>
-          <span className="hint">Its realistic resale price in Lusaka, not what you paid for it.</span>
+          <span className="hint">Its realistic resale price today, not what you paid for it.</span>
         </label>
         <p className="capacity-explain">
           For {rule.type.toLowerCase()} we lend up to <strong>{pct(share)}</strong> of the market value:

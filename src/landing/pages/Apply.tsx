@@ -13,6 +13,7 @@ import { api, ApiError, upload } from '../../lib/api.ts';
 import { uploadDocuments } from '../../lib/directUpload.ts';
 import { money, pct } from '../../lib/format.ts';
 import { shrinkImage } from '../../lib/images.ts';
+import { OFFICES, PHONES } from '../contact.ts';
 import PageHero from '../PageHero.tsx';
 import { usePublicInfo } from '../PublicLayout.tsx';
 import { defaultSelection, readSelection, withDefaults, type Selection } from '../selection.ts';
@@ -262,18 +263,18 @@ export default function ApplyPage() {
               <p className="ref">Your reference: <strong>{done.reference}</strong></p>
               <p className="done-meeting">
                 <CalendarClock size={20} aria-hidden />
-                <span>Valuation visit: <strong>{done.meeting}</strong>{info?.address ? ` at ${info.address}` : ''}</span>
+                <span>Valuation visit: <strong>{done.meeting}</strong>, at our {OFFICES.join(' or ')} office</span>
               </p>
-              <p>We will call you on <strong>{done.mobile}</strong> to confirm. When you come in, please bring:</p>
+              <p>We will call you on <strong>{done.mobile}</strong> to confirm the time and which office. When you come in, please bring:</p>
               <ul>
                 <li>Your original {ID_DOC[form.idType] ?? form.idType ?? 'ID'}</li>
                 <li>The item you are pledging ({form.collateralDescription || form.collateralType})</li>
                 <li>Proof that it belongs to you{info?.ownershipDocs.length ? ` (${info.ownershipDocs.filter((d) => d !== 'Other').slice(0, 3).join(', ')})` : ''}</li>
               </ul>
-              {info?.phone && <a className="btn btn-primary" href={`tel:${info.phone}`}><Phone size={16} aria-hidden /> Call us on {info.phone}</a>}
+              <a className="btn btn-primary" href={`tel:${PHONES[0].tel}`}><Phone size={16} aria-hidden /> Call us on {PHONES[0].label}</a>
             </div>
           ) : state.status === 'error' ? (
-            <p className="notice info"><Phone size={16} aria-hidden /> Online applications are unavailable right now. Please call us or visit our office.</p>
+            <p className="notice info"><Phone size={16} aria-hidden /> Online applications are unavailable right now. Please call or WhatsApp us on {PHONES.map((p) => p.label).join(' or ')}, or visit our office in {OFFICES.join(' or ')}.</p>
           ) : (
             <form className="apply-grid" onSubmit={submit} noValidate>
               <div className="apply-main card">
@@ -423,7 +424,7 @@ export default function ApplyPage() {
                 <fieldset>
                   <legend><span>6</span> Valuation visit</legend>
                   <p className="fieldset-hint">
-                    When will you bring your item to our office{info?.address ? ` at ${info.address}` : ''}? A loan officer will call you to confirm.
+                    When will you bring your item to our office in {OFFICES.join(' or ')}? A loan officer will call you to confirm the time and the office.
                   </p>
                   <div className={`field${errors.meetingDate ? ' invalid' : ''}`} role="radiogroup" aria-labelledby={ids.day}>
                     <span id={ids.day}>Day</span>

@@ -474,8 +474,21 @@ export interface ApprovalInput {
   collateralSerial: string;
   /** Market value found at valuation. */
   collateralValue: number;
+  /** Condition found at valuation (workbook list "Cond"), or blank. */
+  collateralCondition: string;
+  /** Keys, charger, logbook, title deed… handed over with the item. */
+  collateralAccessories: string;
+  /** Who keeps the item during the loan: vehicles often stay with the borrower. */
+  heldBy: AssetHolder;
+  /** Where the lender keeps it (shelf, safe, tag no.), when the lender holds it. */
+  storageLocation: string;
+  /** How the money is paid out (workbook list of payment methods), or blank. */
+  payoutMethod: string;
   note: string;
 }
+
+export const ASSET_HOLDERS = ['CreditFlow', 'Borrower'] as const;
+export type AssetHolder = (typeof ASSET_HOLDERS)[number];
 
 export interface Installment { no: number; dueDate: ISODate; amount: number }
 
@@ -501,6 +514,8 @@ export interface Agreement {
   disbursementDate: ISODate;
   maturityDate: ISODate;
   schedule: Installment[];
+  /** Blank on agreements made before these were asked. */
+  payoutMethod?: string;
   collateral: {
     type: string;
     description: string;
@@ -508,5 +523,9 @@ export interface Agreement {
     marketValue: number;
     forcedSaleValue: number;
     maxLoan: number;
+    condition?: string;
+    accessories?: string;
+    heldBy?: AssetHolder;
+    storageLocation?: string;
   };
 }

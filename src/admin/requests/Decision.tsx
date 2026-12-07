@@ -4,8 +4,8 @@ import { CircleCheck, CircleX, Download, ExternalLink, Share2 } from 'lucide-rea
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { securitySupports } from '../../../shared/agreement.ts';
 import { addDays, lusakaToday } from '../../../shared/application.ts';
-import { quote } from '../../../shared/pricing.ts';
-import type { ApprovalInput, LoanRequest } from '../../../shared/types.ts';
+import { currentProducts, quote } from '../../../shared/pricing.ts';
+import { ASSET_HOLDERS, type ApprovalInput, type AssetHolder, type LoanRequest } from '../../../shared/types.ts';
 import { api, ApiError } from '../../lib/api.ts';
 import { dateTime, money, pct } from '../../lib/format.ts';
 import { agreementFileName, agreementPdf } from '../agreementPdf.ts';
@@ -76,21 +76,30 @@ function ApproveForm({ r, onCancel }: { r: LoanRequest; onCancel: () => void }) 
   const { wb } = useAdmin();
   const { busy, error, fields, decide } = useDecide(r);
   const today = lusakaToday();
+  const products = currentProducts(wb.settings.products);
+  // A request made before a rate change keeps its term, at the rate now on offer.
+  const asked = wb.settings.products.find((p) => p.code === r.productCode);
+  const startProduct = products.find((p) => p.code === r.productCode) ?? products.find((p) => p.termDays === asked?.termDays) ?? products[0];
   const [f, setF] = useState({
     amount: String(r.amount || ''),
-    productCode: r.productCode,
+    productCode: startProduct?.code ?? '',
     frequency: r.frequency,
     disbursementDate: today,
+    payoutMethod: '',
     collateralType: r.collateralType,
     collateralDescription: r.collateralDescription,
     collateralSerial: '',
     collateralValue: r.collateralValue ? String(r.collateralValue) : '',
+    collateralCondition: '',
+    collateralAccessories: '',
+    heldBy: 'CreditFlow' as AssetHolder,
+    storageLocation: '',
     note: '',
   });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
 
   const amount = Number(f.amount) || 0;
-  const product = wb.settings.products.find((p) => p.code === f.productCode);
+  const product = products.find((p) => p.code === f.productCode);
   const q = product && amount > 0 ? quote(amount, product, f.frequency, wb.settings.processingFeeRate) : null;
   const security = Number(f.collateralValue) > 0 ? securitySupports(wb.settings, f.collateralType, Number(f.collateralValue)) : null;
   const over = security !== null && amount > security.maxLoan;
@@ -98,7 +107,7 @@ function ApproveForm({ r, onCancel }: { r: LoanRequest; onCancel: () => void }) 
   function submit(e: FormEvent) {
     e.preventDefault();
     const approval: ApprovalInput = {
-      ...f, amount, collateralValue: Number(f.collateralValue) || 0,
+      ...f, amount, collateralValue: Number(f.collateralValue) || 0, storageLocation: f.heldBy === 'CreditFlow' ? f.storageLocation : '',
     };
     void decide({ outcome: 'Approved', approval }, `Approved ${r.id}. The agreement is ready.`);
   }
@@ -112,7 +121,7 @@ function ApproveForm({ r, onCancel }: { r: LoanRequest; onCancel: () => void }) 
         </Field>
         <Field label="Term" error={fields.productCode}>
           <select className="select" value={f.productCode} onChange={set('productCode')}>
-            {wb.settings.products.map((p) => <option key={p.code} value={p.code}>{p.name} ({p.termDays} days, {pct(p.rate, 0)})</option>)}
+            {products.map((p) => <option key={p.code} value={p.code}>{p.name} ({p.termDays} days, {pct(p.rate, 0)})</option>)}
           </select>
         </Field>
         <Field label="Repayment" error={fields.frequency}>
@@ -123,6 +132,12 @@ function ApproveForm({ r, onCancel }: { r: LoanRequest; onCancel: () => void }) 
         <Field label="Money paid out on" error={fields.disbursementDate} hint="Due dates count from this day.">
           <input className="input" type="date" min={today} max={addDays(today, 60)} value={f.disbursementDate} onChange={set('disbursementDate')} />
         </Field>
+        <Field label="Paid out by (optional)" error={fields.payoutMethod}>
+          <select className="select" value={f.payoutMethod} onChange={set('payoutMethod')}>
+            <option value="">Not decided yet</option>
+            {wb.lists.paymentMethods.map((x) => <option key={x}>{x}</option>)}
+          </select>
+        </Field>
         <Field label="Security type" error={fields.collateralType}>
           <select className="select" value={f.collateralType} onChange={set('collateralType')}>
             {wb.settings.collateralRules.map((c) => <option key={c.type}>{c.type}</option>)}
@@ -131,12 +146,31 @@ function ApproveForm({ r, onCancel }: { r: LoanRequest; onCancel: () => void }) 
         <Field label="Value found at valuation (K)" error={fields.collateralValue}>
           <input className="input" type="number" inputMode="decimal" min={0} value={f.collateralValue} onChange={set('collateralValue')} />
         </Field>
-        <Field label="Item held as security" error={fields.collateralDescription} wide>
+        <Field label="Condition (optional)" error={fields.collateralCondition}>
+          <select className="select" value={f.collateralCondition} onChange={set('collateralCondition')}>
+            <option value="">–</option>
+            {wb.lists.conditions.map((x) => <option key={x}>{x}</option>)}
+          </select>
+        </Field>
+        <Field label="Item held as security (make, model, colour)" error={fields.collateralDescription} wide>
           <input className="input" value={f.collateralDescription} onChange={set('collateralDescription')} />
         </Field>
-        <Field label="Serial / registration no. (optional)" error={fields.collateralSerial} wide>
+        <Field label="Serial / IMEI / chassis / registration no. (optional)" error={fields.collateralSerial} wide>
           <input className="input" value={f.collateralSerial} onChange={set('collateralSerial')} placeholder="e.g. engine no., IMEI, plate number" />
         </Field>
+        <Field label="Accessories and documents handed over (optional)" error={fields.collateralAccessories} wide>
+          <input className="input" value={f.collateralAccessories} onChange={set('collateralAccessories')} placeholder="e.g. charger and box; white book and spare key" />
+        </Field>
+        <Field label="Item kept by" error={fields.heldBy}>
+          <select className="select" value={f.heldBy} onChange={set('heldBy')}>
+            {ASSET_HOLDERS.map((x) => <option key={x} value={x}>{x === 'Borrower' ? 'The borrower' : x}</option>)}
+          </select>
+        </Field>
+        {f.heldBy === 'CreditFlow' && (
+          <Field label="Storage place (optional)" error={fields.storageLocation}>
+            <input className="input" value={f.storageLocation} onChange={set('storageLocation')} placeholder="e.g. safe 2, tag 014" />
+          </Field>
+        )}
       </div>
 
       {q && product && (

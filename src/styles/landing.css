@@ -258,6 +258,8 @@
 .site-footer h3 { color: #fff; font-size: 15px; margin-bottom: 14px; letter-spacing: .02em; }
 .footer-line { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
 .footer-line svg { color: var(--mint-400); flex: none; }
+.footer-sub { padding-left: 24px; margin-top: -4px; font-size: 14px; }
+.site-footer a.footer-wa { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; font-size: 13px; color: var(--mint-400); }
 .site-footer a { color: #d7e2ef; text-decoration: none; }
 .site-footer a:hover { color: #fff; text-decoration: underline; }
 .footer-links { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -329,6 +331,12 @@
 .faq-page { max-width: 820px; margin: 0 auto; }
 .faq-item p a { color: var(--teal-700); font-weight: 600; }
 
+.policy-list { list-style: none; margin: 0 auto; padding: 0; max-width: 1040px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.policy-item { display: flex; gap: 16px; padding: 22px 24px; background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--teal-600); border-radius: var(--radius); }
+.policy-no { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--navy-800); color: #fff; font-weight: 700; font-size: 14px; }
+.policy-item h3 { font-size: 17px; margin-bottom: 6px; color: var(--navy-800); }
+.policy-item p { color: var(--ink-2); font-size: 15px; }
+
 .contact-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .contact-card {
   display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 28px;
@@ -340,6 +348,10 @@
 a.contact-big:hover { color: var(--teal-700); text-decoration: underline; }
 .contact-card p:not(.contact-big) { color: var(--ink-2); font-size: 15px; }
 .contact-card .btn { margin-top: auto; }
+.contact-phone { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.contact-wa { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 600; color: var(--teal-700); text-decoration: none; }
+.contact-wa:hover { text-decoration: underline; }
+.contact-wa svg { align-self: center; }
 .contact-licence { margin-top: 24px; display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--ink-2); font-size: 14.5px; }
 
 /* ---------- responsive ---------- */
@@ -349,6 +361,7 @@ a.contact-big:hover { color: var(--teal-700); text-decoration: underline; }
   .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 960px) {
+  .policy-list { grid-template-columns: 1fr; }
   .section { padding: 72px 0; }
   .menu-toggle { display: inline-flex; }
   .header-cta { display: none; }

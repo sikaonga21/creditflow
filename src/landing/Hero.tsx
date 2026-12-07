@@ -22,7 +22,7 @@ export default function Hero({ info }: { info: PublicInfo | null }) {
       </svg>
       <div className="container hero-grid">
         <div className="hero-copy">
-          <p className="eyebrow"><ShieldCheck size={16} aria-hidden /> Collateral-based loans in Lusaka</p>
+          <p className="eyebrow"><ShieldCheck size={16} aria-hidden /> Collateral-based loans in Lusaka &amp; Kitwe</p>
           <h1>
             Borrow against <span className="grad-text">what you own.</span>
           </h1>

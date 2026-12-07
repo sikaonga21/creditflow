@@ -19,6 +19,17 @@ export interface Quote {
   rate: number;
 }
 
+/**
+ * The loans on offer: for each term, the last code in the workbook's product table. A new rate
+ * gets a new code below the old one (Settings: "NEVER edit a code already used on a loan"), so
+ * older codes stay in the workbook for the loans that use them but are no longer offered.
+ */
+export function currentProducts(products: Product[]): Product[] {
+  const latest = new Map<number, Product>();
+  for (const p of products) latest.set(p.termDays, p);
+  return products.filter((p) => latest.get(p.termDays) === p);
+}
+
 /** Ap_N: Daily = one per day, Weekly = whole weeks in the term (min 1), At Maturity = 1. */
 export function instalmentCount(termDays: number, frequency: string): number {
   if (frequency === 'Daily') return termDays;

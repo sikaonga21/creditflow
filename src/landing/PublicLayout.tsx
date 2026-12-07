@@ -42,11 +42,11 @@ export default function PublicLayout() {
     <InfoCtx.Provider value={state}>
       <div className="landing">
         <a href="#main" className="skip-link">Skip to content</a>
-        <Header phone={info?.phone ?? ''} />
+        <Header />
         <main id="main">
           <Outlet />
         </main>
-        {pathname !== '/apply' && <CtaBand phone={info?.phone ?? ''} />}
+        {pathname !== '/apply' && <CtaBand />}
         <Footer info={info} />
       </div>
     </InfoCtx.Provider>

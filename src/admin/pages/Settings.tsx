@@ -1,5 +1,6 @@
 import StatusBadge from '../../components/StatusBadge.tsx';
 import { Card, Facts, PageHeader } from '../../components/ui.tsx';
+import { currentProducts } from '../../../shared/pricing.ts';
 import { date, money, pct } from '../../lib/format.ts';
 import { useAdmin } from '../data.tsx';
 
@@ -7,6 +8,7 @@ export default function SettingsPage() {
   const { wb, canUpload } = useAdmin();
   const s = wb.settings;
   const l = wb.lists;
+  const onOffer = new Set(currentProducts(s.products).map((p) => p.code));
   const lists: [string, string[]][] = [
     ['Loan officers', l.officers], ['Payment methods', l.paymentMethods], ['Receipt types', l.receiptTypes],
     ['Ownership evidence', l.ownershipDocs], ['Collateral condition', l.conditions], ['Sectors', l.sectors],
@@ -39,19 +41,27 @@ export default function SettingsPage() {
       </div>
 
       <div className="grid-2col">
-        <Card title="Loan products (shown on the website)" pad={false}>
+        <Card title="Loan products" pad={false}>
           <table className="data-table">
-            <thead><tr><th>Code</th><th>Name</th><th className="right">Term</th><th className="right">Rate for term</th><th className="right">Annualised</th><th /></tr></thead>
+            <thead><tr><th>Code</th><th>Name</th><th className="right">Term</th><th className="right">Rate for term</th><th className="right">Annualised</th><th>On offer</th><th /></tr></thead>
             <tbody>
-              {s.products.map((p) => (
-                <tr key={p.code}>
-                  <td>{p.code}</td><td>{p.name}</td><td className="right num">{p.termDays} days</td>
-                  <td className="right num">{pct(p.rate, 0)}</td><td className="right num">{pct(p.annualised, 0)}</td>
-                  <td>{p.annualised > s.annualRateThreshold ? <StatusBadge status="Legal review" tone="warn" /> : <StatusBadge status="OK" />}</td>
-                </tr>
-              ))}
+              {s.products.map((p) => {
+                const offered = onOffer.has(p.code);
+                return (
+                  <tr key={p.code} className={offered ? undefined : 'muted'}>
+                    <td>{p.code}</td><td>{p.name}</td><td className="right num">{p.termDays} days</td>
+                    <td className="right num">{pct(p.rate, 0)}</td><td className="right num">{pct(p.annualised, 0)}</td>
+                    <td>{offered ? 'Website and new approvals' : 'Replaced (older loans only)'}</td>
+                    <td>{p.annualised > s.annualRateThreshold ? <StatusBadge status="Legal review" tone="warn" /> : <StatusBadge status="OK" />}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
+          <p className="card-foot muted small">
+            To change a rate, add a new code for that term below the old one in the workbook's Settings sheet and upload the workbook.
+            The newest code for each term is offered; older codes stay for the loans that use them.
+          </p>
         </Card>
         <Card title="Collateral rules" pad={false}>
           <table className="data-table">

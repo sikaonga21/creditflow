@@ -8,9 +8,10 @@ import path from 'node:path';
 import { buildAgreement, securitySupports } from '../shared/agreement.ts';
 import { addDays, KIN_RELATIONSHIPS, lusakaToday, meetingDays, meetingSlots, phoneKey } from '../shared/application.ts';
 import {
-  statusChoices, type ApprovalInput, type LoanDecision, type LoanRequest, type LoanRequestInput, type LoanRequestStatus,
-  type NextOfKin, type PublicInfo, type RequestSource, type Settings,
+  ASSET_HOLDERS, statusChoices, type ApprovalInput, type AssetHolder, type Lists, type LoanDecision, type LoanRequest, type LoanRequestInput,
+  type LoanRequestStatus, type NextOfKin, type PublicInfo, type RequestSource, type Settings,
 } from '../shared/types.ts';
+import { currentProducts } from '../shared/pricing.ts';
 import * as blob from './blob.ts';
 import { ValidationError } from './errors.ts';
 import { describeFiles, removeFiles, storeFiles, type IncomingFile } from './uploads.ts';
@@ -240,7 +241,7 @@ export const updateRequest = (id: string, patch: { status?: unknown; staffNote?:
 /** How far ahead staff may plan the disbursement when approving. */
 const MAX_DAYS_AHEAD = 60;
 
-function validateApproval(body: unknown, settings: Settings, frequencies: string[]): ApprovalInput {
+function validateApproval(body: unknown, settings: Settings, lists: Pick<Lists, 'frequencies' | 'paymentMethods' | 'conditions'>): ApprovalInput {
   const b = (body ?? {}) as Record<string, unknown>;
   const errors: Record<string, string> = {};
   const today = lusakaToday();
@@ -253,12 +254,25 @@ function validateApproval(body: unknown, settings: Settings, frequencies: string
     collateralDescription: text(b.collateralDescription, 200),
     collateralSerial: text(b.collateralSerial, 60),
     collateralValue: money(b.collateralValue) ?? 0,
+    collateralCondition: text(b.collateralCondition, 60),
+    collateralAccessories: text(b.collateralAccessories, 200),
+    heldBy: b.heldBy === 'Borrower' ? 'Borrower' : 'CreditFlow',
+    storageLocation: text(b.storageLocation, 100),
+    payoutMethod: text(b.payoutMethod, 40),
     note: text(b.note, 500),
   };
+  if (b.heldBy !== undefined && !ASSET_HOLDERS.includes(b.heldBy as AssetHolder)) errors.heldBy = 'Choose who keeps the item.';
+  if (input.collateralCondition && lists.conditions.length && !lists.conditions.includes(input.collateralCondition)) {
+    errors.collateralCondition = 'Choose the condition from the list.';
+  }
+  if (input.payoutMethod && lists.paymentMethods.length && !lists.paymentMethods.includes(input.payoutMethod)) {
+    errors.payoutMethod = 'Choose how the money is paid out.';
+  }
+  if (input.heldBy === 'Borrower') input.storageLocation = '';
   if (input.amount < 100) errors.amount = 'Enter an amount of at least K100.';
   else if (input.amount > 10_000_000) errors.amount = 'Enter a smaller amount.';
-  if (!settings.products.some((p) => p.code === input.productCode)) errors.productCode = 'Choose a term.';
-  if (!frequencies.includes(input.frequency)) errors.frequency = 'Choose how it is repaid.';
+  if (!currentProducts(settings.products).some((p) => p.code === input.productCode)) errors.productCode = 'Choose a term.';
+  if (!lists.frequencies.includes(input.frequency)) errors.frequency = 'Choose how it is repaid.';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.disbursementDate) || input.disbursementDate < today) {
     errors.disbursementDate = 'Choose today or a later date: the money cannot be paid out before the approval.';
   } else if (input.disbursementDate > addDays(today, MAX_DAYS_AHEAD)) {
@@ -281,7 +295,7 @@ function validateApproval(body: unknown, settings: Settings, frequencies: string
  * A decision is made once: it cannot be changed or made again.
  */
 export function decideRequest(
-  id: string, body: unknown, by: string, settings: Settings, frequencies: string[],
+  id: string, body: unknown, by: string, settings: Settings, lists: Pick<Lists, 'frequencies' | 'paymentMethods' | 'conditions'>,
 ): Promise<LoanRequest | null> {
   const b = (body ?? {}) as { outcome?: unknown; approval?: unknown; reason?: unknown };
   return change(id, (r) => {
@@ -295,7 +309,7 @@ export function decideRequest(
     const at = new Date().toISOString();
     let decision: LoanDecision;
     if (b.outcome === 'Approved') {
-      const input = validateApproval(b.approval, settings, frequencies);
+      const input = validateApproval(b.approval, settings, lists);
       decision = { outcome: 'Approved', by, at, reason: input.note, agreement: buildAgreement(r.id, input, settings, lusakaToday()) };
     } else if (b.outcome === 'Rejected') {
       const reason = text(b.reason, 500);

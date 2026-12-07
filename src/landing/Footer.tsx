@@ -1,6 +1,7 @@
-import { LockKeyhole, MapPin, Phone } from 'lucide-react';
+import { LockKeyhole, MapPin, MessageCircle, Phone } from 'lucide-react';
 import { Link } from 'react-router';
 import type { PublicInfo } from '../../shared/types.ts';
+import { OFFICES_TEXT, PHONES } from './contact.ts';
 import { PAGES } from './Header.tsx';
 
 export default function Footer({ info }: { info: PublicInfo | null }) {
@@ -16,9 +17,15 @@ export default function Footer({ info }: { info: PublicInfo | null }) {
           {info?.licenceNumber && <p className="licence">Money-lender licence {info.licenceNumber}</p>}
         </div>
         <div>
-          <h3>Visit us</h3>
-          <p className="footer-line"><MapPin size={16} aria-hidden /> {info?.address || 'Lusaka, Zambia'}</p>
-          {info?.phone && <p className="footer-line"><Phone size={16} aria-hidden /> <a href={`tel:${info.phone}`}>{info.phone}</a></p>}
+          <h3>Contact us</h3>
+          <p className="footer-line"><MapPin size={16} aria-hidden /> Offices in {OFFICES_TEXT}</p>
+          {info?.address && <p className="footer-line footer-sub">{info.address}</p>}
+          {PHONES.map((p) => (
+            <p key={p.tel} className="footer-line">
+              <Phone size={16} aria-hidden /> <a href={`tel:${p.tel}`}>{p.label}</a>
+              <a href={p.whatsapp} className="footer-wa" target="_blank" rel="noopener" aria-label={`WhatsApp ${p.label}`}><MessageCircle size={15} aria-hidden /> WhatsApp</a>
+            </p>
+          ))}
         </div>
         <div>
           <h3>Explore</h3>

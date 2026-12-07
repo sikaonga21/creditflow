@@ -1,6 +1,6 @@
 // The loan agreement a borrower receives once staff approve an application. The terms are
 // worked out here with the workbook's own formulas (the server saves them at approval; the
-// admin panel previews them), and the PDF follows the workbook's Key_Facts sheet.
+// admin panel previews them). The PDF is the office's printed agreement form, filled in.
 import { addDays } from './application.ts';
 import { collateralEstimate, quote, round2 } from './pricing.ts';
 import type { Agreement, ApprovalInput, Installment, Settings } from './types.ts';
@@ -60,6 +60,7 @@ export function buildAgreement(requestId: string, input: ApprovalInput, settings
     disbursementDate: input.disbursementDate,
     maturityDate: addDays(input.disbursementDate, product.termDays),
     schedule: paymentPlan(input.disbursementDate, product.termDays, input.frequency, q.instalments, q.instalmentAmount, q.totalRepayable),
+    payoutMethod: input.payoutMethod,
     collateral: {
       type: input.collateralType,
       description: input.collateralDescription,
@@ -67,23 +68,42 @@ export function buildAgreement(requestId: string, input: ApprovalInput, settings
       marketValue: input.collateralValue,
       forcedSaleValue: security?.forcedSaleValue ?? input.collateralValue,
       maxLoan: security?.maxLoan ?? 0,
+      condition: input.collateralCondition,
+      accessories: input.collateralAccessories,
+      heldBy: input.heldBy,
+      storageLocation: input.storageLocation,
     },
   };
 }
 
-/**
- * The terms printed on every agreement. Items 1–4 are the Key_Facts sheet's key terms and 5 is
- * the workbook Guide's early-settlement rule. The workbook asks that a lawyer confirm this
- * wording before use: change it here and every agreement made afterwards uses the new text.
- */
-export const AGREEMENT_TERMS: string[] = [
-  'Interest is a single flat charge for the whole term. It is not compounded, and no penalty interest is added after the due date.',
-  'Payments are applied to interest first, then to the amount borrowed.',
-  'The security is returned to the borrower once the total amount owed is paid in full.',
-  'If the loan is not repaid, the lender may lawfully sell the security after giving due notice. Any money from the sale above the amount owed and lawful costs is paid back to the borrower.',
-  'The borrower may repay early at any time. The full interest for the term still applies unless the lender agrees in writing to reduce it.',
-];
+const ONES = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
+  'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
 
-export const BORROWER_DECLARATION =
-  'I confirm that the details I have given are true, that the security belongs to me, and that this agreement has been explained to me. '
-  + 'I have received a copy of it.';
+/** 0–999 in words, British style ("one hundred and five"). */
+function hundreds(n: number): string {
+  const h = Math.floor(n / 100);
+  const rest = n % 100;
+  const tens = rest < 20 ? ONES[rest] : TENS[Math.floor(rest / 10)] + (rest % 10 ? `-${ONES[rest % 10]}` : '');
+  if (!h) return tens;
+  return `${ONES[h]} hundred${tens ? ` and ${tens}` : ''}`;
+}
+
+function wholeInWords(n: number): string {
+  if (n === 0) return 'zero';
+  const parts: string[] = [];
+  for (const [size, name] of [[1e9, 'billion'], [1e6, 'million'], [1e3, 'thousand']] as const) {
+    if (n >= size) { parts.push(`${hundreds(Math.floor(n / size))} ${name}`); n %= size; }
+  }
+  if (n) parts.push(n < 100 && parts.length ? `and ${hundreds(n)}` : hundreds(n));
+  return parts.join(' ');
+}
+
+/** The "Amount in words" on the agreement: 1250.5 -> "One thousand two hundred and fifty kwacha and fifty ngwee only". */
+export function amountInWords(amount: number): string {
+  const cents = Math.round(amount * 100);
+  const kwacha = Math.floor(cents / 100);
+  const ngwee = cents % 100;
+  const words = `${wholeInWords(kwacha)} kwacha${ngwee ? ` and ${wholeInWords(ngwee)} ngwee` : ''} only`;
+  return words[0].toUpperCase() + words.slice(1);
+}

@@ -3,7 +3,7 @@
 import { FileText, Upload, UserPlus, X } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { ACCEPT_ATTR, DOCUMENTS, KIN_RELATIONSHIPS, MAX_FILE_BYTES, MAX_TOTAL_BYTES, type DocumentKind } from '../../../shared/application.ts';
-import { quote } from '../../../shared/pricing.ts';
+import { currentProducts, quote } from '../../../shared/pricing.ts';
 import type { LoanRequest, LoanRequestInput, NextOfKin } from '../../../shared/types.ts';
 import { Drawer } from '../../components/ui.tsx';
 import { api, ApiError, upload } from '../../lib/api.ts';
@@ -30,7 +30,7 @@ export default function AddClient({ onClose, onAdded }: { onClose: () => void; o
     fullName: '', idType: wb.lists.idTypes[0] ?? 'NRC', idNumber: '', mobile: '', email: '', gender: '',
     town: 'Lusaka', address: '', occupation: '', employer: '', sector: '', monthlyIncome: '',
     nextOfKin: [emptyKin(), emptyKin()],
-    productCode: wb.settings.products[0]?.code ?? '', amount: '', frequency: wb.lists.frequencies[0] ?? '', purpose: '',
+    productCode: currentProducts(wb.settings.products)[0]?.code ?? '', amount: '', frequency: wb.lists.frequencies[0] ?? '', purpose: '',
     collateralType: wb.settings.collateralRules[0]?.type ?? '', collateralDescription: '', collateralValue: '',
     meetingDate: '', meetingTime: '', consent: false,
   }));
@@ -62,7 +62,7 @@ export default function AddClient({ onClose, onAdded }: { onClose: () => void; o
     setErrors(({ [`files.${kind}`]: _, ...rest }) => (problem ? { ...rest, [`files.${kind}`]: problem } : rest));
   }
 
-  const product = wb.settings.products.find((p) => p.code === form.productCode);
+  const product = currentProducts(wb.settings.products).find((p) => p.code === form.productCode);
   const amount = Number(form.amount) || 0;
   const q = product && amount > 0 ? quote(amount, product, form.frequency, wb.settings.processingFeeRate) : null;
 
@@ -184,7 +184,7 @@ export default function AddClient({ onClose, onAdded }: { onClose: () => void; o
         <h3 className="drawer-h">Loan asked for</h3>
         <div className="form-grid">
           {field('amount', 'Amount (K)', text('amount', { type: 'number', inputMode: 'decimal', min: 100, step: 50 }))}
-          {field('productCode', 'Term', select('productCode', wb.settings.products.map((p) => ({ value: p.code, label: `${p.name}, ${pct(p.rate, 0)} flat` }))))}
+          {field('productCode', 'Term', select('productCode', currentProducts(wb.settings.products).map((p) => ({ value: p.code, label: `${p.name}, ${pct(p.rate, 0)} flat` }))))}
           {field('frequency', 'Repayment', select('frequency', wb.lists.frequencies))}
           {field('purpose', 'Purpose (optional)', text('purpose'))}
         </div>

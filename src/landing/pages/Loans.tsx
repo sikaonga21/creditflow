@@ -5,6 +5,7 @@ import { money, pct } from '../../lib/format.ts';
 import PageHero from '../PageHero.tsx';
 import { usePublicInfo } from '../PublicLayout.tsx';
 import { applyUrl, defaultSelection } from '../selection.ts';
+import { LOAN_POLICY } from '../terms.ts';
 
 const FREQ: Record<string, { icon: LucideIcon; text: string }> = {
   'At Maturity': { icon: CalendarCheck, text: 'Repay the full amount in one payment at the end of the term.' },
@@ -22,7 +23,7 @@ export default function LoansPage() {
       <PageHero
         name="Loans"
         title="Short-term loans with one flat charge"
-        lead="Interest is charged once for the whole term. It is never compounded, and no penalty interest is added after the due date."
+        lead="Your interest rate is fixed by the term you choose and charged once for the whole term. It is never compounded, and you can settle early at any time with no extra charge."
       />
 
       <section className="section">
@@ -91,6 +92,27 @@ export default function LoansPage() {
           </div>
         </section>
       )}
+
+      <section className="section">
+        <div className="container">
+          <div className="section-head">
+            <p className="kicker">Late payments &amp; collateral policy</p>
+            <h2>No surprises if things change</h2>
+            <p>What happens if you settle early, pay late or cannot repay. The same terms are in the agreement you sign.</p>
+          </div>
+          <ol className="policy-list">
+            {LOAN_POLICY.map((p, i) => (
+              <li key={p.title} className="policy-item">
+                <span className="policy-no" aria-hidden>{i + 1}</span>
+                <div>
+                  <h3>{p.title}</h3>
+                  <p>{p.text}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
     </>
   );
 }

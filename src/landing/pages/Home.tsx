@@ -2,6 +2,7 @@ import { ArrowRight, Calculator, CircleHelp, HandCoins, ListChecks, MapPin, Shie
 import { Link } from 'react-router';
 import { quote } from '../../../shared/pricing.ts';
 import { money, pct } from '../../lib/format.ts';
+import { OFFICES_TEXT, PHONES } from '../contact.ts';
 import Hero from '../Hero.tsx';
 import { useInfo, usePageTitle } from '../PublicLayout.tsx';
 
@@ -45,8 +46,8 @@ export default function HomePage() {
     },
     {
       to: '/contact', icon: MapPin, title: 'Contact',
-      figure: info?.phone || 'Talk to us',
-      text: info?.address ? `Visit us at ${info.address}.` : 'Call, visit our office or apply online.',
+      figure: PHONES[0].label,
+      text: `Offices in ${OFFICES_TEXT}. Call, WhatsApp, visit us or apply online.`,
     },
   ];
 

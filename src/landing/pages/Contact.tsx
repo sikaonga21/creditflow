@@ -1,5 +1,6 @@
-import { ArrowRight, BadgeCheck, MapPin, Phone, Send } from 'lucide-react';
+import { ArrowRight, BadgeCheck, MapPin, MessageCircle, Phone, Send } from 'lucide-react';
 import { Link } from 'react-router';
+import { OFFICES_TEXT, PHONES } from '../contact.ts';
 import PageHero from '../PageHero.tsx';
 import { useInfo } from '../PublicLayout.tsx';
 
@@ -10,24 +11,30 @@ export default function ContactPage() {
       <PageHero
         name="Contact"
         title="Talk to a loan officer"
-        lead="Call us, visit our office or apply online. We will help you find the loan that fits."
+        lead="Call or WhatsApp us, visit one of our offices in Lusaka and Kitwe, or apply online. We will help you find the loan that fits."
       />
       <section className="section">
         <div className="container">
           <div className="contact-grid">
             <article className="contact-card">
               <span className="contact-icon"><Phone size={24} aria-hidden /></span>
-              <h2>Call us</h2>
-              {info?.phone
-                ? <a className="contact-big" href={`tel:${info.phone}`}>{info.phone}</a>
-                : <p className="contact-big muted">–</p>}
-              <p>Ask about rates, what we accept, or an application you have already sent.</p>
+              <h2>Call or WhatsApp</h2>
+              {PHONES.map((p) => (
+                <div key={p.tel} className="contact-phone">
+                  <a className="contact-big" href={`tel:${p.tel}`}>{p.label}</a>
+                  <a className="contact-wa" href={p.whatsapp} target="_blank" rel="noopener" aria-label={`WhatsApp ${p.label}`}>
+                    <MessageCircle size={16} aria-hidden /> WhatsApp
+                  </a>
+                </div>
+              ))}
+              <p>Ask about rates, asset valuations, appointments, or an application you have already sent.</p>
             </article>
             <article className="contact-card">
               <span className="contact-icon"><MapPin size={24} aria-hidden /></span>
               <h2>Visit us</h2>
-              <p className="contact-big">{info?.address || 'Lusaka, Zambia'}</p>
-              <p>Bring your ID, the item you want to pledge and proof that it is yours.</p>
+              <p className="contact-big">{OFFICES_TEXT}</p>
+              {info?.address && <p>{info.address}</p>}
+              <p>Bring your ID, the item you want to pledge and proof that it is yours. Call ahead and we will tell you the way to the office nearest you.</p>
             </article>
             <article className="contact-card">
               <span className="contact-icon"><Send size={24} aria-hidden /></span>

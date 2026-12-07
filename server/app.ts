@@ -10,6 +10,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { issueSignedToken } from '@vercel/blob';
 import { handleUploadPresigned, type HandleUploadPresignedBody } from '@vercel/blob/client';
 import { FILE_EXT, MAX_FILE_BYTES, MAX_TOTAL_BYTES } from '../shared/application.ts';
+import { currentProducts } from '../shared/pricing.ts';
 import type { LoanRequestInput, PublicInfo, WorkbookData } from '../shared/types.ts';
 import {
   adminConfigured, checkCredentials, clearSession, rateLimit, requireAdmin, sessionUser, setSession,
@@ -46,9 +47,11 @@ function publicInfo(wb: WorkbookData): PublicInfo {
     businessName: s.businessName,
     address: s.address,
     phone: s.phone,
-    licenceNumber: s.licenceNumber,
+    // The workbook ships with a description in this cell ("Bank of Zambia / money-lender licence"):
+    // show it only once it holds an actual licence number.
+    licenceNumber: /\d/.test(s.licenceNumber) ? s.licenceNumber : '',
     processingFeeRate: s.processingFeeRate,
-    products: s.products,
+    products: currentProducts(s.products),
     collateralRules: s.collateralRules,
     frequencies: wb.lists.frequencies,
     customerTypes: wb.lists.customerTypes,
@@ -229,7 +232,7 @@ admin.post('/loan-requests', route(async (req, res) => {
 // Approve (with the final terms, which become the agreement) or reject. Made once, never changed.
 admin.post('/loan-requests/:id/decision', route(async (req, res) => {
   const wb = await getWorkbook();
-  const decided = await decideRequest(String(req.params.id), req.body, sessionUser(req) ?? '', wb.settings, wb.lists.frequencies);
+  const decided = await decideRequest(String(req.params.id), req.body, sessionUser(req) ?? '', wb.settings, wb.lists);
   if (!decided) { res.status(404).json({ error: 'Request not found.' }); return; }
   res.json(decided);
 }));
